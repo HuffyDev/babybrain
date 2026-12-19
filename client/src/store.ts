@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { PublicEvent, PublicState } from "@shared/types";
-import { setDisplaySpeed } from "./format";
+import { devAt, realAt } from "@shared/clock";
 
 interface Store {
   state: PublicState | null;
@@ -27,10 +27,7 @@ export function connect() {
   socket = io({ transports: ["websocket", "polling"] });
   socket.on("connect", () => set({ connected: true }));
   socket.on("disconnect", () => set({ connected: false }));
-  socket.on("state", (state: PublicState) => {
-    setDisplaySpeed(state.simSpeed);
-    set({ state, receivedAt: Date.now() });
-  });
+  socket.on("state", (state: PublicState) => set({ state, receivedAt: Date.now() }));
   socket.on("state:patch", (patch: Partial<PublicState>) => {
     if (store.state) set({ state: { ...store.state, ...patch }, receivedAt: Date.now() });
   });
@@ -53,11 +50,31 @@ export function useStore<T>(sel: (s: Store) => T): T {
   );
 }
 
-/** Current age in (sim-)seconds, extrapolated from the last server state. */
-export function liveAge(s: PublicState | null, receivedAt: number, now = Date.now()): number | null {
+/** Real seconds since launch on the server's clock, extrapolated from the last state. */
+export function realSinceLaunch(s: PublicState | null, receivedAt: number, now = Date.now()): number | null {
   if (!s || !s.launchAt) return null;
-  const launch = new Date(s.launchAt).getTime();
-  const serverNow = new Date(s.serverNow).getTime();
-  // age = (serverNow + elapsedSinceReceive - launch) * speed
-  return ((serverNow + (now - receivedAt) - launch) / 1000) * s.simSpeed;
+  return (new Date(s.serverNow).getTime() + (now - receivedAt) - new Date(s.launchAt).getTime()) / 1000;
+}
+
+/** Current development age (seconds), extrapolated locally between server updates. */
+export function liveAge(s: PublicState | null, receivedAt: number, now = Date.now()): number | null {
+  const r = realSinceLaunch(s, receivedAt, now);
+  return r === null || !s ? null : devAt(s.clock, r);
+}
+
+/** Real seconds until Baby reaches a development age. */
+export function realUntil(s: PublicState | null, receivedAt: number, devT: number, now = Date.now()): number | null {
+  const r = realSinceLaunch(s, receivedAt, now);
+  return r === null || !s ? null : realAt(s.clock, devT) - r;
+}
+
+/** Initial state over HTTP, so the first screen fills in even before the socket connects. */
+export async function prefetchState() {
+  try {
+    const res = await fetch("/api/state");
+    if (!res.ok || store.state) return;
+    set({ state: (await res.json()) as PublicState, receivedAt: Date.now() });
+  } catch {
+    /* socket will deliver it */
+  }
 }

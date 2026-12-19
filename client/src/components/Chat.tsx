@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { Icon, Module } from "./ui";
+import { Icon, SectionHead } from "./ui";
 
 interface Msg {
   who: "you" | "baby" | "system";
@@ -16,10 +16,20 @@ const readHandle = () => {
   }
 };
 
+/** What talking to Baby is like at each stage (observable, not promises). */
+const EXPECT: Record<string, string> = {
+  GESTATING: "It can't hear or speak until it's born.",
+  NEWBORN: "It hears you, but it answers in fragments: a word or two, mostly confused.",
+  INFANT: "It remembers people now. Give it your X handle and it may recognise you next time.",
+  TODDLER: "It asks questions back, and connects what you say to things it remembers.",
+  CHILD: "It can compare today with earlier days, and it remembers what you told it before.",
+  AWARE: "It will tell you what it's unsure of, and explain its goal if you ask.",
+};
+
 export function Chat() {
   const canChat = useStore((s) => !!s.state?.capabilities.CHAT_WEB && !s.state?.flags.chatPaused);
   const paused = useStore((s) => !!s.state?.flags.chatPaused);
-  const stage = useStore((s) => s.state?.stage);
+  const stage = useStore((s) => s.state?.stage ?? "GESTATING");
   const [handle, setHandle] = useState(readHandle);
   const [text, setText] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -49,8 +59,7 @@ export function Chat() {
         body: JSON.stringify({ message, handle: handle.replace(/^@/, "") || undefined }),
       });
       const body = await res.json();
-      if (!res.ok) setMsgs((m) => [...m, { who: "system", text: body.error ?? "error" }]);
-      else setMsgs((m) => [...m, { who: "baby", text: body.reply }]);
+      setMsgs((m) => [...m, res.ok ? { who: "baby", text: body.reply } : { who: "system", text: body.error ?? "error" }]);
     } catch {
       setMsgs((m) => [...m, { who: "system", text: "connection lost" }]);
     } finally {
@@ -58,61 +67,51 @@ export function Chat() {
     }
   }
 
-  const status = paused ? "Paused by operator" : canChat ? (stage === "NEONATAL" ? "Vocabulary limited" : "Channel open") : "Locked until birth";
-
   return (
-    <Module id="chat" index="05" title="Talk to the specimen" meta={status}>
-      <div className="panel flex h-full flex-col overflow-hidden">
-        <div ref={box} className="scroll-thin min-h-[300px] flex-1 space-y-3 overflow-y-auto p-4 sm:max-h-[420px]" aria-live="polite">
-          {msgs.length === 0 && (
-            <div className="grid h-full min-h-[240px] place-items-center text-center">
-              <div className="max-w-xs">
-                <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full border border-line2 text-dim">
-                  <Icon name={canChat ? "chat" : "lock"} />
-                </div>
-                <div className="font-mono text-[11px] tracking-[0.2em] text-silver uppercase">
-                  {paused ? "Channel paused" : canChat ? "Intercom open" : "Intercom locked"}
-                </div>
-                <p className="mt-1.5 text-[13px] text-dim">
-                  {paused ? "An operator has paused chat." : canChat ? "Say something. It is very new and understands less than it thinks." : "The specimen can't speak before it's born."}
-                </p>
-              </div>
-            </div>
-          )}
-          {msgs.map((m, i) => (
-            <div key={i} className={`fade-up flex ${m.who === "you" ? "justify-end" : "justify-start"}`}>
-              <div
-                className={`max-w-[85%] rounded-[3px] border px-3 py-2 ${
-                  m.who === "you" ? "border-line2 bg-white/[0.04] text-silver" : m.who === "baby" ? "border-white/40 bg-white/[0.07] text-ink" : "border-alarm/40 bg-alarm/[0.06] text-alarm"
-                }`}
-              >
-                <div className="mb-1 font-mono text-[9px] tracking-[0.2em] text-mute uppercase">{m.who === "you" ? "You" : m.who === "baby" ? "Specimen" : "System"}</div>
-                <div className="text-[14px] leading-snug">{m.text}</div>
-              </div>
-            </div>
-          ))}
-          {busy && (
-            <div className="flex justify-start">
-              <div className="rounded-[3px] border border-white/30 px-3 py-2 font-mono text-[12px] text-dim">
-                <span className="blink">●</span> thinking
-              </div>
-            </div>
-          )}
+    <section id="talk" aria-labelledby="talk-title" className="border-t border-line">
+      <div className="mx-auto grid max-w-[1360px] gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:py-24">
+        <div>
+          <SectionHead id="talk-title" kicker="Talk to Baby" title={canChat ? "Say something" : paused ? "Chat is paused" : "Not yet"} />
+          <p className="mt-5 max-w-md text-[17px] leading-relaxed text-dim">{paused ? "An operator has paused chat for now." : EXPECT[stage]}</p>
+          <p className="mt-4 max-w-md text-[14px] leading-relaxed text-mute">Chat can't make Baby do anything outside this page. Messages are rate limited and filtered; your handle is optional.</p>
         </div>
-        <form onSubmit={send} className="grid gap-2 border-t border-line p-3 sm:grid-cols-[150px_1fr_auto]">
-          <label className="sr-only" htmlFor="chat-handle">
-            Your X handle (optional)
-          </label>
-          <input id="chat-handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@handle (optional)" maxLength={16} className="field" autoComplete="off" />
-          <label className="sr-only" htmlFor="chat-msg">
-            Message
-          </label>
-          <input id="chat-msg" value={text} onChange={(e) => setText(e.target.value)} placeholder={canChat ? "Message the specimen" : "Locked"} disabled={!canChat} maxLength={280} className="field min-w-0" autoComplete="off" />
-          <button disabled={!canChat || busy || !text.trim()} className="btn btn-solid">
-            <Icon name="send" className="h-3.5 w-3.5" /> Send
-          </button>
-        </form>
+
+        <div className="surface flex min-h-[420px] flex-col overflow-hidden">
+          <div ref={box} className="scroll-thin max-h-[440px] min-h-[300px] flex-1 space-y-4 overflow-y-auto p-5 sm:p-6" aria-live="polite">
+            {msgs.length === 0 && (
+              <div className="grid h-full min-h-[260px] place-items-center text-center">
+                <p className="serif max-w-xs text-[1.2rem] text-dim italic">{canChat ? "It's listening." : "It can't hear you yet."}</p>
+              </div>
+            )}
+            {msgs.map((m, i) => (
+              <div key={i} className={`fade-up flex ${m.who === "you" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
+                    m.who === "you" ? "bg-navy3 text-silver" : m.who === "baby" ? "border border-blue/40 bg-blue/10 text-ink" : "border border-alarm/40 text-alarm"
+                  }`}
+                >
+                  <div className="meta mb-0.5 text-[11px]">{m.who === "you" ? "You" : m.who === "baby" ? "Baby" : "System"}</div>
+                  <div className={m.who === "baby" ? "serif text-[1.1rem] leading-snug" : "text-[15px] leading-snug"}>{m.text}</div>
+                </div>
+              </div>
+            ))}
+            {busy && <div className="meta pl-1">Baby is thinking<span className="blink">…</span></div>}
+          </div>
+          <form onSubmit={send} className="grid gap-2 border-t border-line p-3 sm:grid-cols-[150px_1fr_auto]">
+            <label className="sr-only" htmlFor="chat-handle">
+              Your X handle (optional)
+            </label>
+            <input id="chat-handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@handle (optional)" maxLength={16} className="field" autoComplete="off" />
+            <label className="sr-only" htmlFor="chat-msg">
+              Message
+            </label>
+            <input id="chat-msg" value={text} onChange={(e) => setText(e.target.value)} placeholder={canChat ? "Message Baby" : "Locked"} disabled={!canChat} maxLength={280} className="field min-w-0" autoComplete="off" />
+            <button disabled={!canChat || busy || !text.trim()} className="btn btn-primary justify-center">
+              <Icon name={canChat ? "send" : "lock"} className="h-4 w-4" /> Send
+            </button>
+          </form>
+        </div>
       </div>
-    </Module>
+    </section>
   );
 }

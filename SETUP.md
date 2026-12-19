@@ -9,14 +9,23 @@ This repo is a complete, sim-tested build. It runs end-to-end with **no API keys
 
 ## 1. Import into Replit
 
-1. **Create Repl → Import from GitHub** → this repo (branch `claude/replit-migration-apis-tblgmi` or `main` once merged).
+1. **Create Repl → Import from GitHub** → this repo (branch `claude/epic-planck-p15hlv`, or `main` once merged). For an existing Repl: Shell → `git fetch origin claude/epic-planck-p15hlv && git checkout claude/epic-planck-p15hlv`.
 2. **Add a database:** Tools → **Database** → create **PostgreSQL**. Replit sets `DATABASE_URL` for you. Tables are created automatically on boot from the migrations in `/drizzle`. If the tables already exist without drizzle's migration journal (Replit publish pre-creates them in production), boot *baselines* instead: it records the journal, creates only what's missing (tables, indexes, columns) and logs exactly what it did. Existing data is never touched.
-3. **Add secrets:** Tools → **Secrets**. At minimum for the first sim run:
-   - `ADMIN_TOKEN`: any long random string, e.g. the output of `openssl rand -hex 32`
-   - `ANTHROPIC_API_KEY`: needed for Baby to actually think. Without it, sim mode falls back to the `[MOCK-LLM]` placeholder brain.
+3. **Add secrets:** Tools → **Secrets**. For the accelerated simulation (the whole six-day arc in one sitting, no API keys):
+
+   | Secret | Value |
+   |---|---|
+   | `MODE` | `sim` |
+   | `SIM_PROFILE` | `arc` |
+   | `SIM_AUTOSTART` | `true` |
+   | `LLM_PROVIDER` | `mock` (keyless; leave it out and set `ANTHROPIC_API_KEY` to have Claude write instead) |
+   | `ADMIN_TOKEN` | any long random string, e.g. the output of `openssl rand -hex 32` |
+
 4. Press **Run**. This runs `npm run build && npm start`, which builds the frontend and starts the single server process on port 5000 (mapped to port 80). There is no database setup step: the app creates and migrates its tables on boot.
-5. Open the webview. The site shows **GESTATING**.
-6. Open `/admin`, paste your `ADMIN_TOKEN`, and click **RUN FULL FIRST HOUR**. At the default `SIM_SPEED=10` the first hour of development plays out in 6 real minutes (a new step every ~12s). The clocks and every time label on the site show real elapsed time; only development is accelerated.
+5. Open the webview. With `SIM_AUTOSTART=true` a run starts by itself: about 20 seconds of gestation, then birth. The first hour of Baby's life plays in 6 minutes, then each later milestone (2 hours … Day 6) comes about a minute apart, so the full arc takes about 17 minutes. The page is labelled **Simulation**, and every age shown is Baby's simulated age.
+6. To start over at any time: `/admin` → paste `ADMIN_TOKEN` → **START ACCELERATED RUN (FULL ARC)**. Progress is stored in Postgres, so closing the tab or restarting the Repl doesn't lose or replay anything; the run keeps going server-side.
+
+Tuning (optional Secrets): `SIM_ARC_FIRST_HOUR_MIN` (default 6), `SIM_ARC_GAP_S` (seconds between later milestones, default 60), `SIM_GESTATION_S` (default 20), `SIM_LOOP_HOLD_MIN` (if > 0, a finished run holds for that many minutes and then starts again, for unattended demos).
 
 **Deploying:** Deploy → **Reserved VM** (already configured in `.replit`). Do **not** use Autoscale: the development engine, pollers, websockets and autonomous loop must run continuously, and Autoscale scales to zero.
 
@@ -29,7 +38,10 @@ Every variable is listed in [`.env.example`](./.env.example) with a placeholder.
 | Variable | Sim | Live | Where to get it |
 |---|---|---|---|
 | `MODE` | `sim` | `live` | `sim` uses mock X / market / chain / executor with a seeded simulated token. `live` uses the real APIs. |
-| `SIM_SPEED` | optional | ignored | Development speed in sim (default 10 = first hour in 6 real min; 1 = real pace). Clocks and time labels always show real elapsed time. Ignored in live. |
+| `SIM_PROFILE` | optional | ignored | `linear` (default, uses `SIM_SPEED`) or `arc` (full six-day arc in one sitting). |
+| `SIM_SPEED` | optional | ignored | Linear profile speed (default 10 = first hour in 6 real min; 1 = real pace). |
+| `SIM_AUTOSTART` | optional | ignored | `true` starts a run on boot when none is scheduled. |
+| `SIM_ARC_FIRST_HOUR_MIN` / `SIM_ARC_GAP_S` / `SIM_GESTATION_S` / `SIM_LOOP_HOLD_MIN` | optional | ignored | Arc pacing: first hour in N minutes (6), seconds between later milestones (60), gestation seconds (20), and minutes to hold a finished run before restarting (0 = never). |
 | `DATABASE_URL` | **required** | **required** | Replit → Tools → Database → PostgreSQL (set automatically). Neon also works. |
 | `ADMIN_TOKEN` | **required** for /admin | **required** | Generate it yourself: `openssl rand -hex 32`. Protects `/admin` and `/admin/api/*`. |
 | `ANTHROPIC_API_KEY` | recommended | **required** | [console.anthropic.com](https://console.anthropic.com) → API Keys. Baby uses `claude-sonnet-5-5` (posts, replies, observations, proposals) and `claude-haiku-5-5` (mention ranking, slang extraction). |
@@ -64,15 +76,19 @@ Fund the treasury with at least `MIN_TREASURY_RESERVE_SOL` plus the amount you'r
 
 ```bash
 MODE=sim                 # default
-SIM_SPEED=10             # development speed (default): first hour in 6 real min; 1 = real pace
-ANTHROPIC_API_KEY=…      # real LLM (recommended); omit to use the [MOCK-LLM] placeholder
+SIM_PROFILE=arc          # accelerated full arc (recommended); `linear` = SIM_SPEED × real time
+SIM_AUTOSTART=true       # start a run on boot when none is scheduled
+LLM_PROVIDER=mock        # keyless; or set ANTHROPIC_API_KEY for the real model
 ```
+
+Two clocks are available. `SIM_PROFILE=linear` runs development at `SIM_SPEED` × real time (the default 10 plays the first hour in 6 minutes; later days would still take days). `SIM_PROFILE=arc` warps time piecewise: the first hour in `SIM_ARC_FIRST_HOUR_MIN` minutes, then `SIM_ARC_GAP_S` seconds between each later milestone, so the whole gestation → birth → infancy → toddlerhood → childhood → emerging self-awareness arc plays in one sitting. Both use the same timeline, engine, journal and UI as live mode.
 
 - X: mentions come from a seeded generator (fans, a recurring supporter, scammers, a minor-flagged user). Posts are logged, not sent, and get a `/sim/x/<id>` proof page.
 - Market and chain: a deterministic simulated pump.fun bonding curve with scripted beats. An early wallet dumps at ~T+7m, a whale buys 12 SOL at ~T+33m, and there's a later dump.
 - Executor: buybacks move the simulated curve and get a fake signature with a `/sim/tx/<sig>` proof page.
 - Everything else is real: the engine, Guardian, memory, people, slang, content filter, X budget, kill switches.
-- `/admin` → **RUN FULL FIRST HOUR** resets all run state and launches now. **RESET TO GESTATING** clears it.
+- `/admin` → **START ACCELERATED RUN** resets all run state and launches after a short gestation. **RUN FIRST HOUR ONLY** launches now. **RESET TO GESTATING** clears it.
+- The mock model writes only from data it was given (memories, people, earlier entries); its entries carry a *mock model* badge.
 - The sim is restart-safe. Kill the process mid-hour and it resumes; steps never re-fire.
 
 Locally (outside Replit): Postgres + `cp .env.example .env` + `npm ci` + `npm run build && npm start`.
@@ -144,7 +160,7 @@ Validate the real APIs and the real swap path with a **tiny throwaway token** on
 server/
   index.ts                 boot: migrations → settings → adapters → engine, pollers, autonomy loop, web + Socket.IO
   env.ts                   zod-validated env (treasury key deliberately NOT parsed here)
-  config/timeline.ts       the schedule: 31 wired first-hour steps + Hour 6 … Day 6 locked stubs
+  config/timeline.ts       the schedule: first hour, then 2h … Day 6 milestones; ARC phases; brain level
   config/limits.ts         Guardian limits, autonomy caps, program whitelist
   prompts/*.md             base rules + stage voices (birth / early / cortex / analytical)
   services/
@@ -165,11 +181,14 @@ server/
     events.ts state.ts     event bus → DB + Socket.IO; cached public state, delta broadcasts
     adapters/sim/*         seeded simulated world
     adapters/live/*        Helius, DexScreener + pump.fun curve, PumpPortal ws, X v2, live executor
-client/                    React + Vite + Tailwind; three.js particle baby (lazy-loaded, FPS fallback)
-public/                    baby.png, stages.png, stages/*.png
+    journal.ts goals.ts    first-person journal from real memories/entries; bounded, non-financial goals
+    simDirector.ts         accelerated-run autostart / optional loop
+client/                    React + Vite + Tailwind; R3F cortex (lazy-loaded, still-image fallback)
+public/models/             brain.glb (MNI ICBM152 cortex, see ATTRIBUTION.md), brain-still.webp
+scripts/build-brain-mesh.py  rebuilds brain.glb from the template
 ```
 
-**Wiring Day 1–6 later:** implement the task handler in `server/services/tasks/index.ts`, set the step's `task`, and flip `wired: true` in `server/config/timeline.ts`. Nothing else changes. The site already renders them as LOCKED with countdowns.
+**Later life is wired:** every step through Day 6 has a handler in the `LATER LIFE` block of `server/services/tasks/index.ts` and writes a journal entry. Those milestones only unlock narrative capabilities (questions, recall, reflection, self-model, uncertainty, goals). A test checks that none of them unlocks an external capability or calls posting, proposal or execution code: growing up never grants financial authority.
 
 ---
 

@@ -1,28 +1,34 @@
 import { useEffect, useState } from "react";
 import { useStore } from "./store";
 import { Hero } from "./components/Hero";
-import { Terminal, SourceBadge } from "./components/Terminal";
+import { Journal } from "./components/Journal";
+import { Development } from "./components/Development";
 import { Chat } from "./components/Chat";
-import { ActionLog, Anatomy, Container, DevBars, MemoriesPeople, Proposals, Timeline, Token, Vitals } from "./components/Sections";
+import { Activity } from "./components/Activity";
+import { Proof } from "./components/Proof";
 import { Admin } from "./components/Admin";
-import { Icon } from "./components/ui";
+import { Icon, SourceBadge } from "./components/ui";
 
 const NAV: [string, string][] = [
-  ["Brain", "#brain"],
-  ["Chat", "#chat"],
+  ["Journal", "#journal"],
+  ["Development", "#development"],
+  ["Talk", "#talk"],
   ["Activity", "#activity"],
-  ["Actions", "#actions"],
-  ["Memories", "#memories"],
-  ["People", "#people"],
-  ["Treasury", "#treasury"],
-  ["Token", "#token"],
+  ["Proof", "#proof"],
 ];
+
+function Mark() {
+  return (
+    <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
+      <circle cx="16" cy="16" r="15" fill="#0a1122" stroke="#3d7bff" strokeOpacity=".5" />
+      <path d="M9.5 17c0-4.4 3-7.5 6.8-7.5 3.6 0 6.2 2.6 6.2 6 0 3.2-2.3 5.5-5.2 5.5-2.4 0-4-1.6-4-3.6 0-1.7 1.2-2.9 2.8-2.9" fill="none" stroke="#7aa5ff" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function Header() {
   const connected = useStore((s) => s.connected);
-  const xHandle = useStore((s) => s.state?.token.xHandle);
   const mode = useStore((s) => s.state?.mode);
-  const speed = useStore((s) => s.state?.simSpeed);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -32,73 +38,42 @@ function Header() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const xLink = xHandle ? `https://x.com/${xHandle}` : "#token";
-  const links = [...NAV, ["X", xLink] as [string, string]];
-
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-black/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:px-10">
-        <a href="#brain" className="flex shrink-0 items-center gap-2.5" aria-label="Baby Brain — top">
-          <span className="relative grid h-8 w-8 place-items-center overflow-hidden rounded-full border border-white/40 bg-black">
-            <img src="/stages/toddler.png" alt="" className="screen h-7 w-7 object-contain brightness-125" />
-          </span>
-          <span className="display text-[15px] tracking-[0.06em] text-ink uppercase max-[359px]:sr-only" style={{ fontStretch: "125%" }}>
-            Baby Brain
-          </span>
+    <header className="sticky top-0 z-40 border-b border-line bg-void/80 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-6 px-5 sm:px-8">
+        <a href="#top" className="flex shrink-0 items-center gap-2.5" aria-label="Baby Brain, back to top">
+          <Mark />
+          <span className="serif text-[21px] tracking-[-0.01em] text-ink">Baby Brain</span>
         </a>
-
-        <nav aria-label="Sections" className="ml-6 hidden items-center gap-5 xl:flex">
-          {links.map(([label, href]) => (
-            <a
-              key={label}
-              href={href}
-              target={href.startsWith("http") ? "_blank" : undefined}
-              rel="noreferrer"
-              className="font-mono text-[10px] tracking-[0.2em] text-dim uppercase transition hover:text-ink"
-            >
+        <nav aria-label="Sections" className="ml-4 hidden items-center gap-7 lg:flex">
+          {NAV.map(([label, href]) => (
+            <a key={label} href={href} className="text-[14px] text-dim transition hover:text-ink">
               {label}
             </a>
           ))}
         </nav>
-
-        <div className="ml-auto flex items-center gap-2">
-          {mode && (
-            <span className={`pill ${mode === "sim" ? "border-amber/50 text-amber" : "border-white/60 text-ink"}`} title={mode === "sim" ? "Simulated data, accelerated time" : "Live mainnet data"}>
-              <span className="dot" />
-              {mode === "sim" ? (
-                <>
-                  <span className="sm:hidden">Sim</span>
-                  <span className="hidden sm:inline">Simulation ×{speed}</span>
-                </>
-              ) : (
-                "Live"
-              )}
+        <div className="ml-auto flex items-center gap-4">
+          {mode === "sim" && (
+            <span className="hidden items-center gap-2 rounded-full border border-amber/40 px-3 py-1 text-[12px] text-amber sm:inline-flex" title="Simulated market and social data, accelerated time">
+              Simulation
             </span>
           )}
-          <span className={`pill ${connected ? "text-ink" : "border-alarm/50 text-alarm"}`} aria-live="polite">
-            <span className={`dot ${connected ? "dot-live" : ""}`} />
-            <span className="hidden sm:inline">{connected ? "Linked" : "Offline"}</span>
+          <span className="inline-flex items-center gap-2 text-[13px] text-dim" aria-live="polite" title={connected ? "Live connection" : "Reconnecting"}>
+            <span className={`dot ${connected ? "dot-live text-blue" : "text-alarm"}`} />
+            <span className="hidden sm:inline">{connected ? "Live" : "Reconnecting"}</span>
           </span>
-          <button className="btn h-9 min-h-0 w-9 px-0 xl:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((v) => !v)}>
+          <button className="btn h-10 min-h-0 w-10 justify-center px-0 lg:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((v) => !v)}>
             <Icon name={open ? "close" : "menu"} />
           </button>
         </div>
       </div>
-
       {open && (
-        <nav id="mobile-nav" aria-label="Sections" className="fade-up border-t border-line bg-black/95 xl:hidden">
-          <ul className="mx-auto grid max-w-[1440px] grid-cols-2 gap-px bg-line sm:grid-cols-3">
-            {links.map(([label, href], i) => (
-              <li key={label} className="bg-black">
-                <a
-                  href={href}
-                  target={href.startsWith("http") ? "_blank" : undefined}
-                  rel="noreferrer"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between px-5 py-4 font-mono text-[11px] tracking-[0.2em] text-silver uppercase hover:bg-white/[0.04] hover:text-ink"
-                >
-                  <span>{label}</span>
-                  <span className="tnum text-mute">{String(i + 1).padStart(2, "0")}</span>
+        <nav id="mobile-nav" aria-label="Sections" className="fade-up border-t border-line bg-void lg:hidden">
+          <ul className="mx-auto max-w-[1360px] divide-y divide-line px-5">
+            {NAV.map(([label, href]) => (
+              <li key={label}>
+                <a href={href} onClick={() => setOpen(false)} className="block py-4 text-[17px] text-silver hover:text-ink">
+                  {label}
                 </a>
               </li>
             ))}
@@ -113,55 +88,35 @@ export function App() {
   if (location.pathname.startsWith("/admin")) return <Admin />;
   return (
     <>
-      <a href="#activity" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-white focus:px-3 focus:py-2 focus:text-black">
-        Skip to live console
+      <a href="#journal" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-ink focus:px-3 focus:py-2 focus:text-void">
+        Skip to the journal
       </a>
       <Header />
       <main>
         <Hero />
-        <Container>
-          <DevBars />
-        </Container>
-        <Container className="pt-0">
-          <Anatomy />
-        </Container>
-        <Container className="pt-0">
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:gap-8">
-            <Terminal />
-            <Chat />
-          </div>
-        </Container>
-        <Container className="pt-0">
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-12 xl:grid-cols-2 xl:gap-8">
-            <ActionLog />
-            <Proposals />
-          </div>
-        </Container>
-        <Container className="pt-0">
-          <Timeline />
-        </Container>
-        <Container className="pt-0">
-          <MemoriesPeople />
-        </Container>
-        <Container className="pt-0">
-          <Vitals />
-        </Container>
-        <Container className="pt-0">
-          <Token />
-        </Container>
+        <Journal />
+        <Development />
+        <Chat />
+        <Activity />
+        <Proof />
       </main>
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-10">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="eyebrow">Event sources</span>
-            {(["BABY", "SYSTEM", "GUARDIAN", "HUMAN"] as const).map((s) => (
-              <span key={s} className="inline-flex items-center gap-2 text-[12px] text-dim">
-                <SourceBadge source={s} />
-                {{ BABY: "AI-generated", SYSTEM: "automation", GUARDIAN: "risk engine", HUMAN: "operator override" }[s]}
-              </span>
-            ))}
+        <div className="mx-auto grid max-w-[1360px] gap-6 px-5 py-10 text-[13px] text-dim sm:px-8 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              {(["BABY", "SYSTEM", "GUARDIAN", "HUMAN"] as const).map((s) => (
+                <span key={s} className="inline-flex items-center gap-2">
+                  <SourceBadge source={s} />
+                  {{ BABY: "written by the model", SYSTEM: "automation", GUARDIAN: "risk engine", HUMAN: "operator override" }[s]}
+                </span>
+              ))}
+            </div>
+            <p className="max-w-2xl leading-relaxed text-mute">
+              Brain surface derived from the MNI ICBM152 2009c template (Copyright © 1993–2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill
+              University), via TemplateFlow. Self-awareness here is a fictional milestone, described only through what Baby observably does.
+            </p>
           </div>
-          <p className="font-mono text-[10px] leading-relaxed tracking-[0.12em] text-mute uppercase">Not financial advice · Baby does not predict prices</p>
+          <p className="text-mute">Not financial advice. Baby doesn't predict prices.</p>
         </div>
       </footer>
     </>

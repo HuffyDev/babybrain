@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { liveAge, useStore } from "./store";
+import { liveAge, realUntil, useStore } from "./store";
 
 /** Re-render every `ms`. */
 export function useNow(ms = 1000) {
@@ -11,15 +11,27 @@ export function useNow(ms = 1000) {
   return now;
 }
 
-/** Live (sim-)age in seconds, ticking. Negative before launch, null if no launch set. */
-export function useAge(ms = 250) {
+/** Live development age in seconds, ticking. Negative before a scheduled launch; null if no launch is set. */
+export function useAge(ms = 500) {
   const now = useNow(ms);
   const state = useStore((s) => s.state);
   const receivedAt = useStore((s) => s.receivedAt);
-  return { age: liveAge(state, receivedAt, now), state, now };
+  return {
+    age: liveAge(state, receivedAt, now),
+    state,
+    now,
+    /** real seconds until a development age */
+    until: (devT: number) => realUntil(state, receivedAt, devT, now),
+  };
 }
 
-/** Convert a baby-time span to real seconds for countdowns. */
-export function realSeconds(babySeconds: number, simSpeed: number) {
-  return babySeconds / simSpeed;
+export function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return reduced;
 }

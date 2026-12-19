@@ -88,7 +88,8 @@ export function Admin() {
 
         {state?.mode === "sim" && (
           <Card title="Simulation">
-            <Btn onClick={() => call("/sim/run-first-hour", {})}>RUN FULL FIRST HOUR (×{state.simSpeed})</Btn>
+            <Btn onClick={() => call("/sim/start", {})}>START ACCELERATED RUN (FULL ARC)</Btn>
+            <Btn onClick={() => call("/sim/run-first-hour", {})}>RUN FIRST HOUR ONLY</Btn>
             <Btn danger onClick={() => call("/sim/reset", {})}>RESET TO GESTATING</Btn>
           </Card>
         )}
