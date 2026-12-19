@@ -2,9 +2,11 @@ import { desc, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import * as t from "../db/schema";
 import { env } from "../env";
-import { TIMELINE, brainLevelAt, stageAt } from "../config/timeline";
+import { ARC, TIMELINE, brainLevelAt, stageAt } from "../config/timeline";
 import type { AnatomyPart, Capability, DevBar, PublicState } from "../../shared/types";
-import { ageAt, speed } from "./clock";
+import { ageAt, profile, speed } from "./clock";
+import { journalCount, journalPage } from "./journal";
+import { publicGoals } from "./goals";
 import { bus, broadcast } from "./events";
 import { capabilityMap, hasCap } from "./capabilities";
 import { firedMap } from "./engine";
@@ -60,6 +62,12 @@ export async function computeState(): Promise<PublicState> {
 
   const [snap] = await db.select().from(t.marketSnapshots).orderBy(desc(t.marketSnapshots.id)).limit(1);
 
+  const [journal, journalTotal, goals, questions] = await Promise.all([
+    journalPage(30),
+    journalCount(),
+    publicGoals(3),
+    db.select().from(t.memories).where(sql`'question' = any(${t.memories.tags})`).orderBy(desc(t.memories.id)).limit(8),
+  ]);
   const [actions, proposals, memories, people, slang] = await Promise.all([
     db.select().from(t.actions).orderBy(desc(t.actions.id)).limit(50),
     db.select().from(t.proposals).orderBy(desc(t.proposals.id)).limit(30),
@@ -94,6 +102,12 @@ export async function computeState(): Promise<PublicState> {
   return {
     mode: env.MODE,
     simSpeed: speed,
+    clock: profile,
+    arc: ARC,
+    journal,
+    journalTotal,
+    goals,
+    questions: questions.map((q) => ({ id: q.id, text: q.content, ageS: q.ageS })),
     serverNow: new Date().toISOString(),
     launchAt: s.launchAt,
     ageS: age,

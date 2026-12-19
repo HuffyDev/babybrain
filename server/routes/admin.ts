@@ -6,6 +6,7 @@ import { emit, markDirty } from "../services/events";
 import { getSettings, setSetting } from "../services/settings";
 import { adminStatus, skipStep } from "../services/engine";
 import { resetSim } from "../services/reset";
+import { startSimRun } from "../services/simDirector";
 
 function authorized(req: FastifyRequest): boolean {
   if (!env.ADMIN_TOKEN) return false;
@@ -95,9 +96,17 @@ export async function adminRoutes(app: FastifyInstance) {
     await resetSim();
     const iso = new Date().toISOString();
     await setSetting("launchAt", iso);
-    await human(`sim reset; full first hour started (×${env.SIM_SPEED})`, { launchAt: iso });
+    await human(`sim reset; run started now (${env.SIM_PROFILE === "arc" ? "six-day arc" : `×${env.SIM_SPEED}`})`, { launchAt: iso });
     markDirty();
     return { ok: true, launchAt: iso };
+  });
+
+  /** Reset and start a run with a short visible gestation first (same as autostart). */
+  app.post("/sim/start", async (_req, reply) => {
+    if (!isSim) return reply.code(400).send({ error: "only available in MODE=sim" });
+    const at = await startSimRun("operator");
+    await human(`sim restarted with ${env.SIM_GESTATION_S}s gestation`, { launchAt: at });
+    return { ok: true, launchAt: at };
   });
 
   app.post("/sim/reset", async (_req, reply) => {

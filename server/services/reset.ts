@@ -23,6 +23,8 @@ const TABLES = [
   "trades",
   "x_spend",
   "chat_messages",
+  "journal_entries",
+  "goals",
 ];
 
 /** Sim only: wipe all run state (settings/kill switches are kept). */

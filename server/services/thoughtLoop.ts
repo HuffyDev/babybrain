@@ -4,7 +4,7 @@ import { actions, events } from "../db/schema";
 import { THOUGHTS } from "../config/limits";
 import { stageAt } from "../config/timeline";
 import { hasCap } from "./capabilities";
-import { ageS, fmtAge, realMs } from "./clock";
+import { ageS, fmtAge, loopMs } from "./clock";
 import { emit } from "./events";
 import { firedMap } from "./engine";
 import { latestSnapshot } from "./market";
@@ -70,7 +70,7 @@ async function thinkAndPost() {
 export function startThoughtLoop() {
   if (timer || !THOUGHTS.ENABLED) return;
   const schedule = (babyS: number) => {
-    timer = setTimeout(tick, Math.max(1000, realMs(babyS)));
+    timer = setTimeout(tick, loopMs(babyS, 1000, 9000));
   };
   const next = () => THOUGHTS.MIN_S + Math.random() * Math.max(0, THOUGHTS.MAX_S - THOUGHTS.MIN_S);
   const tick = () => {

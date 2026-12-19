@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { EventType, TaskType } from "../../shared/types";
 import { callJSON, BabyOutput, LLMRefusal, type Tier } from "./llm";
 import { capabilityMap, hasCap } from "./capabilities";
-import { ageS, fmtAge, speed } from "./clock";
+import { ageS, fmtAge } from "./clock";
 import { emit } from "./events";
 import { knownWords, learnWord, recall, remember } from "./memory";
 import { stageAt } from "../config/timeline";
@@ -13,17 +13,37 @@ import { mockOutput } from "./mockLLM";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const promptCache = new Map<string, string>();
-function prompt(name: string): string {
+export function prompt(name: string): string {
   if (!promptCache.has(name)) promptCache.set(name, fs.readFileSync(path.resolve(here, "../prompts", `${name}.md`), "utf8"));
   return promptCache.get(name)!;
 }
 
-export type VoiceTier = "birth" | "early" | "cortex" | "analytical";
+export type VoiceTier = "birth" | "early" | "cortex" | "analytical" | "toddler" | "child" | "aware";
 export function voiceTier(age: number): VoiceTier {
   if (age < 120) return "birth";
   if (age < 600) return "early";
   if (age < 1800) return "cortex";
+  const stage = stageAt(age);
+  if (stage === "AWARE") return "aware";
+  if (stage === "CHILD") return "child";
+  if (stage === "TODDLER") return "toddler";
   return "analytical";
+}
+
+/**
+ * Concrete behaviours that narrative capabilities add to every task. They change how Baby thinks and writes,
+ * never what it is allowed to do outside (permissions below are unaffected).
+ */
+export function narrativeBehaviours(): string[] {
+  const b: string[] = [];
+  if (hasCap("ASK_QUESTIONS")) b.push("You ask questions. When something is unclear to you, you may ask one real question.");
+  if (hasCap("CONNECT_EXPERIENCES")) b.push("When something new resembles one of your memories, say which memory and how old you were when it formed.");
+  if (hasCap("DAILY_REFLECTION")) b.push("You think in days: you can compare today with earlier days.");
+  if (hasCap("EXPANDED_RECALL")) b.push("You can reach your earliest memories (they are included when relevant).");
+  if (hasCap("SELF_MODEL")) b.push("You notice how your own behaviour has changed since birth, from your records.");
+  if (hasCap("DESCRIBE_UNCERTAINTY")) b.push("When you are not sure, say so and roughly how sure you are.");
+  if (hasCap("SELF_DIRECTED_GOALS")) b.push("You have small, bounded goals about learning, people, memory and reflection (never money). You may mention them.");
+  return b;
 }
 
 export interface Allow {
@@ -66,12 +86,15 @@ export async function runTask(input: RunInput): Promise<RunResult | null> {
   const caps = capabilityMap();
   const unlocked = Object.entries(caps).filter(([, v]) => v).map(([k]) => k);
   const words = tier === "birth" || tier === "early" ? [] : (await knownWords()).map((w) => w.term);
+  const hasWords = tier !== "birth" && tier !== "early";
   const mems = await recall({ ...input.memoryQuery, limit: 12 });
   const personality = getSettings().personality;
 
+  const behaviours = narrativeBehaviours();
   const system = [
     prompt("base"),
     prompt(`stage_${tier}`),
+    behaviours.length ? `## What you can do now\n- ${behaviours.join("\n- ")}` : "",
     personality ? `## Your personality (written by you earlier)\n${personality}` : "",
   ]
     .filter(Boolean)
@@ -89,11 +112,11 @@ export async function runTask(input: RunInput): Promise<RunResult | null> {
     {
       task: input.task,
       instruction: input.instruction,
-      you: { age_seconds_real: Math.round(age / speed), age_human: fmtAge(age), stage: stageAt(age), unlocked_capabilities: unlocked },
+      you: { age_seconds: Math.round(age), age_human: fmtAge(age), stage: stageAt(age), unlocked_capabilities: unlocked },
       output_permissions: permissions,
-      known_words: tier === "cortex" || tier === "analytical" ? words : undefined,
+      known_words: hasWords ? words : undefined,
       memories: mems.length
-        ? mems.map((m) => ({ kind: m.kind, content: m.content, user: m.userHandle, age_when_formed: m.ageS !== null ? fmtAge(m.ageS) : null }))
+        ? mems.map((m) => ({ id: m.id, kind: m.kind, content: m.content, user: m.userHandle, age_when_formed: m.ageS !== null ? fmtAge(m.ageS) : null }))
         : undefined,
       data: input.data,
     },

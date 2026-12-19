@@ -14,16 +14,31 @@ export const CAPABILITIES = [
   "CHAT_WEB",
   "LEARN_SLANG",
   "RECOGNIZE_USERS",
-  // Hour 6 / Day 1–6 capabilities (locked until their step is wired)
-  "LONG_FORM_POSTS",
+  // Narrative capabilities (hour 1 → day 6). These change how Baby thinks, remembers and writes.
+  // They NEVER grant financial authority or external actions: see FINANCIAL_CAPABILITIES and gating.test.ts.
+  "ASK_QUESTIONS",
+  "CONNECT_EXPERIENCES",
+  "LONG_FORM_JOURNAL",
   "DAILY_REFLECTION",
   "EXPANDED_RECALL",
-  "LARGER_LIMITS",
-  "MULTI_STEP_PROPOSALS",
+  "SELF_MODEL",
+  "DESCRIBE_UNCERTAINTY",
   "SELF_DIRECTED_GOALS",
-  "FULL_AUTONOMY",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
+
+/** Capabilities that touch the treasury or the outside world. Only first-hour steps may unlock these. */
+export const EXTERNAL_CAPABILITIES: readonly Capability[] = ["EXECUTE_BUYBACK", "PROPOSE_ACTION", "POST_X", "REPLY_X"];
+export const NARRATIVE_CAPABILITIES: readonly Capability[] = [
+  "ASK_QUESTIONS",
+  "CONNECT_EXPERIENCES",
+  "LONG_FORM_JOURNAL",
+  "DAILY_REFLECTION",
+  "EXPANDED_RECALL",
+  "SELF_MODEL",
+  "DESCRIBE_UNCERTAINTY",
+  "SELF_DIRECTED_GOALS",
+];
 
 export const SOURCES = ["BABY", "SYSTEM", "GUARDIAN", "HUMAN"] as const;
 export type Source = (typeof SOURCES)[number];
@@ -41,19 +56,12 @@ export const EVENT_TYPES = [
   "DEVELOPMENT",
   "WARNING",
   "CHAT",
+  "JOURNAL",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export const STAGES = [
-  "GESTATING",
-  "NEONATAL",
-  "POSTNATAL",
-  "INFANT",
-  "TODDLER",
-  "CHILD",
-  "ADOLESCENT",
-  "MATURITY",
-] as const;
+/** The arc: gestation → birth → infancy → toddlerhood → childhood → emerging self-awareness. */
+export const STAGES = ["GESTATING", "NEWBORN", "INFANT", "TODDLER", "CHILD", "AWARE"] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const TASK_TYPES = [
@@ -85,6 +93,17 @@ export const TASK_TYPES = [
   "SLANG_USE",
   "AUTONOMOUS_POST",
   "HOUR_REFLECTION",
+  // later life (narrative; journal + memory only, no external actions)
+  "FIRST_QUESTION",
+  "CONNECTIONS",
+  "LONG_ENTRY",
+  "FIRST_NIGHT",
+  "DAILY_REFLECTION",
+  "EARLIEST_MEMORIES",
+  "BEHAVIOR_CHANGE",
+  "UNCERTAINTY",
+  "FORM_GOAL",
+  "SELF_AWARENESS",
   "NONE",
 ] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
@@ -102,6 +121,55 @@ export interface TimelineStep {
   /** short description for the site */
   description: string;
   wired: boolean;
+  /** plain-language thing Baby can do after this step ("Remembers people"), shown as "learned" */
+  skill?: string;
+  /** write a journal entry after the step's task */
+  journal?: boolean;
+}
+
+export interface ArcPhase {
+  stage: Stage;
+  name: string;
+  /** development seconds; null = before launch */
+  from: number | null;
+  to: number | null;
+  summary: string;
+  /** observable behaviours in this phase */
+  behaviours: string[];
+  voice: string;
+}
+
+export interface JournalEntry {
+  id: number;
+  ts: string;
+  ageS: number | null;
+  stage: Stage;
+  stepId: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  questions: string[];
+  uncertainty: string | null;
+  /** memories it drew on, with when they were formed */
+  recalls: { id: number; content: string; ageS: number | null }[];
+  /** earlier entries it referred back to */
+  priorEntries: { id: number; title: string; ageS: number | null }[];
+  people: string[];
+  model: string;
+}
+
+export interface Goal {
+  id: number;
+  ts: string;
+  ageS: number | null;
+  text: string;
+  why: string;
+  metric: string;
+  baseline: number;
+  target: number;
+  current: number;
+  deadlineAgeS: number;
+  status: string;
 }
 
 export interface PublicEvent {
@@ -193,7 +261,14 @@ export interface AnatomyPart {
 
 export interface PublicState {
   mode: "sim" | "live";
+  /** nominal sim speed (linear profile); see `clock` for the actual mapping */
   simSpeed: number;
+  clock: import("./clock").ClockProfile;
+  arc: ArcPhase[];
+  journal: JournalEntry[];
+  journalTotal: number;
+  goals: Goal[];
+  questions: { id: number; text: string; ageS: number | null }[];
   serverNow: string;
   launchAt: string | null;
   /** age in (sim-)seconds at serverNow; null before launch */

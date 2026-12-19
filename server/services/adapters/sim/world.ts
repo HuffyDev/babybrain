@@ -110,6 +110,25 @@ const SUPPORTER_LINES = [
   "{bot} you are learning so fast wagmi",
   "{bot} dont let the jeets scare you",
 ];
+/** Later-life mentions (hours → days). People ask the growing brain about itself. */
+const LATER_LINES = [
+  "{bot} what do you remember about your first day",
+  "{bot} do you know who you are yet",
+  "{bot} what are you curious about today",
+  "{bot} you sound different than yesterday",
+  "{bot} what was the first word you learned",
+  "{bot} do you dream when nobody tags you",
+  "{bot} what's the hardest thing you've learned so far",
+  "{bot} gm, how old are you now",
+  "{bot} do you remember me",
+  "{bot} what do you want to learn next",
+  "{bot} are you scared of anything",
+  "{bot} what is a jeet, in your own words",
+  "{bot} wagmi little brain, still here",
+  "{bot} what changed since you were born",
+];
+const LATER_A = ["quiet", "night", "slow", "kind", "late", "small", "odd", "calm", "blue", "early"];
+const LATER_B = ["owl", "reader", "fren", "watcher", "gardener", "coder", "moth", "sailor", "otter", "teacher"];
 const MINOR_LINES = ["{bot} im 13 and my mom doesnt know i bought lol", "{bot} im in 8th grade can u follow me"];
 
 export class SimWorld {
@@ -161,6 +180,22 @@ export class SimWorld {
         this.schedule.push({ kind: "sell", t, wallet: w, frac: r() < 0.4 ? 1 : 0.2 + r() * 0.6, sig: fakeB58(r, 88) });
       }
     }
+    // later life (2h → 6d): sparse trades on a separate RNG so the first two hours never change
+    {
+      const lr = rng(seed ^ 0x1a7e);
+      let lt = 7200;
+      while (lt < 6 * 86400 + 3600) {
+        lt += 180 + lr() * 900;
+        const buy = lr() < 0.55 || active.length === 0;
+        if (buy) {
+          const w = lr() < 0.5 && active.length ? active[Math.floor(lr() * active.length)] : wallets[Math.floor(lr() * wallets.length)];
+          if (!active.includes(w)) active.push(w);
+          this.schedule.push({ kind: "buy", t: lt, wallet: w, sol: round(Math.min(3, Math.exp(Math.log(0.2) + 0.9 * gauss(lr))), 3), sig: fakeB58(lr, 88) });
+        } else {
+          this.schedule.push({ kind: "sell", t: lt, wallet: active[Math.floor(lr() * active.length)], frac: 0.2 + lr() * 0.6, sig: fakeB58(lr, 88) });
+        }
+      }
+    }
     // scripted beats
     this.schedule.push({ kind: "sell", t: 425, wallet: this.dumperWallet, frac: 1, sig: fakeB58(r, 88) });
     this.schedule.push({ kind: "buy", t: 1985, wallet: this.whaleWallet, sol: 12, sig: fakeB58(r, 88) });
@@ -200,6 +235,25 @@ export class SimWorld {
         replies: Math.floor(r() * 4),
         minorFlag: minor,
       });
+    }
+    this.addLaterMentions();
+  }
+
+  /** Later-life mentions are generated after the first two hours (separate RNG; keeps the first two hours byte-identical). */
+  private laterMentionsAdded = false;
+  addLaterMentions() {
+    if (this.laterMentionsAdded) return;
+    this.laterMentionsAdded = true;
+    const lr = rng(this.seed ^ 0xbab1);
+    let mt = 7200;
+    let n = 100_000;
+    while (mt < 6 * 86400 + 3600) {
+      mt += 240 + lr() * 1200;
+      const roll = lr();
+      // new people keep arriving as Baby grows; regulars come back
+      const handle = roll < 0.18 ? "early_anon" : roll < 0.55 ? HANDLES[Math.floor(lr() * HANDLES.length)] : `${LATER_A[Math.floor(lr() * LATER_A.length)]}_${LATER_B[Math.floor(lr() * LATER_B.length)]}`;
+      const text = (roll < 0.6 ? LATER_LINES[Math.floor(lr() * LATER_LINES.length)] : TEMPLATES[Math.floor(lr() * TEMPLATES.length)])
+      this.mentions.push({ id: String(1_900_000_000_000_000_000n + BigInt(n++ * 7919)), t: Math.round(mt), handle, text, followers: handle === "early_anon" ? 2400 : 40 + Math.floor(lr() * 4000), likes: Math.floor(lr() * lr() * 40), replies: Math.floor(lr() * 4), minorFlag: false });
     }
   }
 

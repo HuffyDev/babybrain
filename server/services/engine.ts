@@ -8,6 +8,7 @@ import { emit, markDirty } from "./events";
 import { capabilityMap, unlock } from "./capabilities";
 import { runStepTask } from "./tasks";
 import { queue } from "./queue";
+import { writeJournal } from "./journal";
 
 /** step id → skipped? */
 const fired = new Map<string, boolean>();
@@ -52,6 +53,8 @@ async function fire(step: TimelineStep) {
   queue.push(`step:${step.id}`, async () => {
     try {
       await runStepTask(step);
+      // the milestone is Baby's reason to reflect: write the journal entry from what actually happened
+      if (step.journal) await writeJournal({ step, moment: `${step.label}. ${step.description}` });
       await db.update(timelineFired).set({ status: "done" }).where(eq(timelineFired.stepId, step.id));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

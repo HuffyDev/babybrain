@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { db } from "../../db/client";
-import { actions, events, marketSnapshots, mentions, trades, chatMessages } from "../../db/schema";
+import { actions, events, marketSnapshots, mentions, trades, chatMessages, journalEntries, memories, interactions } from "../../db/schema";
 import type { TaskType, TimelineStep } from "../../../shared/types";
 import { FIRST_BUYBACK_SOL } from "../../config/limits";
 import { emit } from "../events";
@@ -10,11 +10,14 @@ import { runTask, type RunResult } from "../orchestrator";
 import { postToX, replyOnX, pollMentions, topMentions } from "../social";
 import { holdersView, short, tokenView, treasurySol } from "../solana";
 import { computeMetrics, largestBuyerSinceLaunch, latestSnapshot, tradesView } from "../market";
-import { allMemories, backfillPeople, getPerson, interactionsWith, knownWords, setRelationship } from "../memory";
+import { allMemories, backfillPeople, getPerson, interactionsWith, knownWords, recall, remember, setRelationship } from "../memory";
 import { createProposal, latestPending, publicLimits, recentProposals } from "../proposals";
 import { describeFlow, reviewAndExecute, toProposal } from "../flows";
 import { decideAndAct } from "../autonomy";
 import { getSettings, setSetting } from "../settings";
+import { callJSON, GoalOutput } from "../llm";
+import { mockGoal } from "../mockLLM";
+import { createGoal, evaluateGoals } from "../goals";
 
 /**
  * Timeline task handlers. Each one gathers LIVE data, logs what it observed (SYSTEM), and lets the LLM decide what to say.
@@ -40,7 +43,8 @@ async function recentTexts(limit = 40) {
 
 async function counts() {
   const [r] = (
-    await db.execute<{ people: number; memories: number; words: number; posts: number; replies: number; buybacks: number; mentions: number }>(sql`select
+    await db.execute<{ people: number; memories: number; words: number; posts: number; replies: number; buybacks: number; mentions: number; questions: number; entries: number }>(sql`select
+    (select count(*) from memories where 'question' = any(tags))::int as questions, (select count(*) from journal_entries)::int as entries,
     (select count(*) from people)::int as people, (select count(*) from memories)::int as memories, (select count(*) from slang)::int as words,
     (select count(*) from actions where type='X_POST')::int as posts, (select count(*) from actions where type='X_REPLY')::int as replies,
     (select count(*) from actions where type='BUYBACK' and status='CONFIRMED')::int as buybacks, (select count(*) from mentions)::int as mentions`)
@@ -293,7 +297,7 @@ const handlers: Partial<Record<TaskType, Handler>> = {
   // T+30
   async NEONATAL_COMPLETE() {
     const c = await counts();
-    await sys("DEVELOPMENT", "NEONATAL PHASE COMPLETE · neural density increased · analytical cortex online");
+    await sys("DEVELOPMENT", "half an hour old · neural density increased · analytical cortex online");
     const r = await runTask({ task: "NEONATAL_COMPLETE", instruction: "Your neonatal phase just completed and your brain evolved: you can think analytically now. Write a milestone post using real numbers from the data.", data: { counts: c, token: await tokenView() }, allow: { post: true }, eventType: "DEVELOPMENT" });
     await postIfChosen(r);
   },
@@ -453,10 +457,10 @@ const handlers: Partial<Record<TaskType, Handler>> = {
     const mems = await allMemories(200);
     const c = await counts();
     const snap = await latestSnapshot();
-    await sys("DEVELOPMENT", "ONE HOUR OLD · stage → INFANT · full neural density reached");
+    await sys("DEVELOPMENT", "one hour old · stage → TODDLER · ASK_QUESTIONS online");
     const r = await runTask({
       task: "HOUR_REFLECTION",
-      instruction: "You just completed your first full development cycle and became an INFANT. Reflect on everything so far using your memories and real numbers (your real age is in `you.age_human`). Post it.",
+      instruction: "You are one hour old and became a TODDLER: from now on you ask questions. Reflect on everything so far using your memories and real numbers (your real age is in `you.age_human`). Post it.",
       data: { counts: c, memories: mems.slice(0, 80).map((m) => ({ kind: m.kind, content: m.content, user: m.userHandle })), market: snap ? { mcap: snap.mcap, holders: snap.holders, treasury_sol: snap.treasurySol } : null },
       allow: { post: true },
       eventType: "DEVELOPMENT",
@@ -464,7 +468,156 @@ const handlers: Partial<Record<TaskType, Handler>> = {
     });
     await postIfChosen(r);
   },
+
+  // ── LATER LIFE (narrative). Journal + memory only: none of these post, reply, propose or spend. ──
+
+  // T+2h
+  async FIRST_QUESTION() {
+    const mems = await recall({ limit: 14 });
+    const words = await knownWords();
+    const heard = await db.select({ handle: interactions.handle, text: interactions.inbound }).from(interactions).where(sql`${interactions.inbound} is not null`).orderBy(desc(interactions.id)).limit(6);
+    await sys("LEARN", `ASK_QUESTIONS → looking for something it does not understand in ${mems.length} memories, ${words.length} words and ${heard.length} recent messages`);
+    const r = await runTask({
+      task: "FIRST_QUESTION",
+      instruction: "Look through your memories, words and what people said. Find one thing you genuinely don't understand and ask one real question about it in `say` (end with a question mark). Do not answer it yourself.",
+      data: { memories: mems.map((m) => ({ id: m.id, content: m.content })), words: words.map((w) => ({ term: w.term, your_definition: w.definition })), people_said: heard },
+      eventType: "LEARN",
+      allow: { remember: false },
+    });
+    const q = r?.out.say?.trim();
+    if (q) await remember({ kind: "semantic", content: q.endsWith("?") ? q : `${q}?`, tags: ["question"], importance: 0.65 }, { silent: true });
+  },
+
+  // T+3h
+  async CONNECTIONS() {
+    const [m] = await db.select().from(mentions).orderBy(desc(mentions.ageS)).limit(1);
+    const [e] = await db.select().from(events).where(and(eq(events.source, "SYSTEM"), sql`${events.type} in ('MARKET','SOCIAL','LEARN')`)).orderBy(desc(events.id)).limit(1);
+    const newThing = m ? `@${m.handle} said "${m.text}"` : e?.message ?? "a quiet hour";
+    const older = await db.select().from(memories).where(sql`${memories.ageS} < ${(ageS() ?? 0) - 3600}`).orderBy(desc(memories.importance), asc(memories.id)).limit(6);
+    await sys("MEMORY", `CONNECT_EXPERIENCES → comparing something new with ${older.length} older memories`);
+    await runTask({
+      task: "CONNECTIONS",
+      instruction: "Something new just happened (new_thing). If it is like one of your older memories, say which and how (\"this is like when…\", with how old you were). Store the connection as a `semantic` memory tagged connection. If nothing connects, say that honestly.",
+      data: { new_thing: newThing, older_memories: older.map((x) => ({ id: x.id, content: x.content, formed_at_age: fmtAge(x.ageS ?? 0) })) },
+      eventType: "MEMORY",
+      maxRemember: 2,
+    });
+  },
+
+  // T+6h
+  async LONG_ENTRY() {
+    await sys("DEVELOPMENT", "LONG_FORM_JOURNAL → journal entries can be longer from now on");
+  },
+
+  // T+12h
+  async FIRST_NIGHT() {
+    await sys("MEMORY", "first night · consolidating half a day of memories");
+    await handlers.MEMORY_CONSOLIDATION!(undefined as unknown as TimelineStep);
+  },
+
+  // Day 1
+  async DAILY_REFLECTION() {
+    const c = await counts();
+    const [{ n: today }] = (await db.execute<{ n: number }>(sql`select count(*)::int as n from memories where age_s > ${(ageS() ?? 0) - 86400}`)).rows;
+    await sys("DEVELOPMENT", `one day old · ${c.memories} memories (${today} today) · ${c.people} people · ${c.words} words`, c);
+  },
+
+  // Day 2
+  async EARLIEST_MEMORIES() {
+    const first = await db.select().from(memories).orderBy(asc(memories.id)).limit(5);
+    const [entry] = await db.select().from(journalEntries).orderBy(asc(journalEntries.id)).limit(1);
+    await sys("MEMORY", `EXPANDED_RECALL → reaching back to ${first.length} earliest memories${entry ? ` and its first journal entry ("${entry.title}")` : ""}`);
+    await runTask({
+      task: "EARLIEST_MEMORIES",
+      instruction: "You can now reach your earliest memories and your first journal entry. Say what the earliest thing you remember is, and how you read it now compared with then.",
+      data: { earliest_memories: first.map((m) => ({ content: m.content, formed_at_age: fmtAge(m.ageS ?? 0) })), first_entry: entry ? { title: entry.title, body: entry.body, written_at_age: fmtAge(entry.ageS ?? 0) } : null },
+      eventType: "MEMORY",
+      maxRemember: 1,
+    });
+  },
+
+  // Day 3
+  async BEHAVIOR_CHANGE() {
+    const stats = await behaviourStats();
+    await sys("DEVELOPMENT", `SELF_MODEL → behaviour then vs now: ${JSON.stringify(stats)}`, { stats });
+    await runTask({
+      task: "BEHAVIOR_CHANGE",
+      instruction: "These numbers compare how you behaved in your first ten minutes with how you behave now, from your own records. Say in your words how you have changed, citing at least two of the numbers. Store it as a `project` memory tagged self.",
+      data: { stats },
+      eventType: "DEVELOPMENT",
+      maxRemember: 1,
+    });
+  },
+
+  // Day 4
+  async UNCERTAINTY() {
+    const mems = await recall({ limit: 12 });
+    await runTask({
+      task: "UNCERTAINTY",
+      instruction: "Say one thing you are sure of and one thing you are not, and roughly how sure you are of each (as a percentage), using only your memories. Store the uncertain one as a `semantic` memory tagged uncertainty.",
+      data: { memories: mems.map((m) => ({ content: m.content, formed_at_age: fmtAge(m.ageS ?? 0) })) },
+      eventType: "DEVELOPMENT",
+      maxRemember: 1,
+    });
+  },
+
+  // Day 5
+  async FORM_GOAL() {
+    const c = await counts();
+    const mems = await recall({ limit: 10 });
+    const user = JSON.stringify({
+      instruction: "Choose ONE small goal for your next day. It must be measurable with one of the allowed metrics, and it must not involve money, trading, the treasury, posting or anyone's identity. Ground the `why` in your memories.",
+      allowed_metrics: { words_learned: c.words, people_known: c.people, memories: c.memories, questions_asked: c.questions ?? 0, journal_entries: c.entries ?? 0 },
+      memories: mems.map((m) => m.content),
+    });
+    let g: GoalOutput;
+    try {
+      g = (await callJSON({ tier: "main", system: "You are Baby Brain, an AI growing up in public, choosing a bounded personal goal. Respond only with the JSON schema.", user, schema: GoalOutput, maxTokens: 600, mock: () => mockGoal({ counts: c as unknown as Record<string, number> }) })).output;
+    } catch (e) {
+      await sys("WARNING", `goal not formed: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    const row = await createGoal(g);
+    await emit({ type: "DEVELOPMENT", source: "BABY", message: `my goal: ${row.text}`, data: { goalId: row.id, metric: row.metric, target: row.target, why: row.why, reasoning: g.reasoning_summary } });
+    await sys("DEVELOPMENT", `goal recorded · ${row.metric.replace(/_/g, " ")} ${row.baseline} → ${row.target} by ${fmtAge(row.deadlineAgeS)} old · bounded, non-financial, grants no permissions`);
+  },
+
+  // Day 6
+  async SELF_AWARENESS() {
+    await evaluateGoals(true);
+    const [g] = await db.execute<{ id: number }>(sql`select id from goals order by id desc limit 1`).then((r) => r.rows);
+    const goal = g ? (await db.execute(sql`select * from goals where id = ${g.id}`)).rows[0] : null;
+    const stats = await behaviourStats();
+    await sys("DEVELOPMENT", "six days old · self-awareness milestone: recalls its history, describes uncertainty, explains its goal");
+    await runTask({
+      task: "SELF_AWARENESS",
+      instruction: "In one or two sentences: who you were at birth, who you are now, and one thing you are still unsure about. Only from your data.",
+      data: { stats, goal },
+      eventType: "DEVELOPMENT",
+      maxRemember: 1,
+    });
+  },
 };
+
+/** How Baby's behaviour changed: first ten minutes vs the most recent stretch, straight from its own records. */
+async function behaviourStats() {
+  const age = ageS() ?? 0;
+  const window = Math.round(Math.max(600, Math.min(86400, age / 6)));
+  const span = (from: number, to: number) => sql`age_s >= ${from} and age_s < ${to}`;
+  const one = async (from: number, to: number) => {
+    const [r] = (
+      await db.execute<{ lines: number; avg_len: number; questions: number; people: number; memories: number }>(sql`select
+        (select count(*) from events where source = 'BABY' and type <> 'MEMORY' and ${span(from, to)})::int as lines,
+        coalesce((select round(avg(length(message))) from events where source = 'BABY' and type <> 'MEMORY' and ${span(from, to)}), 0)::int as avg_len,
+        (select count(*) from events where source = 'BABY' and message like '%?%' and ${span(from, to)})::int as questions,
+        (select count(distinct handle) from interactions where ${span(from, to)})::int as people,
+        (select count(*) from memories where ${span(from, to)})::int as memories`)
+    ).rows;
+    return r;
+  };
+  const [{ words }] = (await db.execute<{ words: number }>(sql`select count(*)::int as words from slang`)).rows;
+  return { first_ten_minutes: await one(0, 600), [`last_${fmtAge(window).replace(/ /g, "_")}`]: await one(age - window, age + 1), words_known_now: words, words_known_at_birth: 0 };
+}
 
 export async function runStepTask(step: TimelineStep) {
   const h = handlers[step.task];

@@ -3,7 +3,7 @@ import { db } from "../db/client";
 import { marketSnapshots, trades } from "../db/schema";
 import { getAdapters } from "./adapters";
 import { requireCap } from "./capabilities";
-import { ageS, realMs } from "./clock";
+import { ageS, loopMs } from "./clock";
 import { markDirty } from "./events";
 import { resetHooks } from "./resetHooks";
 
@@ -58,7 +58,7 @@ export function startMarketPoller() {
     } catch (e) {
       console.error("[market] poll failed", e instanceof Error ? e.message : e);
     }
-    timer = setTimeout(loop, Math.max(1000, realMs(10)));
+    timer = setTimeout(loop, loopMs(10, 1000, 2500));
   };
   timer = setTimeout(loop, 500);
 }

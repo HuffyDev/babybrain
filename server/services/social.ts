@@ -5,7 +5,7 @@ import { env, isSim } from "../env";
 import { AUTONOMY } from "../config/limits";
 import { getAdapters } from "./adapters";
 import { hasCap, requireCap } from "./capabilities";
-import { ageS, realMs } from "./clock";
+import { ageS, loopMs } from "./clock";
 import { emit, markDirty } from "./events";
 import { filterPublicText, looksLikeMinor } from "./contentFilter";
 import { logInteraction, markWordsUsed } from "./memory";
@@ -218,7 +218,7 @@ export function startMentionPoller() {
     } catch (e) {
       console.error("[social] mention poll failed", e instanceof Error ? e.message : e);
     }
-    mentionTimer = setTimeout(loop, Math.max(isSim ? 1000 : 15_000, realMs(30)));
+    mentionTimer = setTimeout(loop, loopMs(30, isSim ? 1000 : 15_000, 4000));
   };
   mentionTimer = setTimeout(loop, 1000);
 }

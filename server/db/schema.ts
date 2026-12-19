@@ -204,3 +204,42 @@ export const chatMessages = pgTable("chat_messages", {
   inbound: text("inbound").notNull(),
   outbound: text("outbound"),
 });
+
+/** Baby's first-person journal. Written at milestones from real memories, conversations and earlier entries. */
+export const journalEntries = pgTable(
+  "journal_entries",
+  {
+    id: serial("id").primaryKey(),
+    ts: ts(),
+    ageS: integer("age_s"),
+    stage: text("stage").notNull(),
+    stepId: text("step_id"),
+    kind: text("kind").notNull().default("milestone"), // milestone | daily
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    questions: jsonb("questions").$type<string[]>().notNull().default([]),
+    uncertainty: text("uncertainty"),
+    /** memory ids it drew on */
+    memoryIds: jsonb("memory_ids").$type<number[]>().notNull().default([]),
+    /** earlier journal entry ids it referred back to */
+    priorIds: jsonb("prior_ids").$type<number[]>().notNull().default([]),
+    people: jsonb("people").$type<string[]>().notNull().default([]),
+    model: text("model").notNull().default("unknown"),
+  },
+  (t) => [index("journal_step_idx").on(t.stepId)],
+);
+
+/** Bounded, measurable, non-financial goals Baby sets for itself (SELF_DIRECTED_GOALS). */
+export const goals = pgTable("goals", {
+  id: serial("id").primaryKey(),
+  ts: ts(),
+  ageS: integer("age_s"),
+  text: text("text").notNull(),
+  why: text("why").notNull(),
+  metric: text("metric").notNull(), // words_learned | people_known | memories | questions_asked | journal_entries
+  baseline: integer("baseline").notNull(),
+  target: integer("target").notNull(),
+  deadlineAgeS: integer("deadline_age_s").notNull(),
+  status: text("status").notNull().default("ACTIVE"), // ACTIVE | MET | MISSED
+  result: text("result"),
+});

@@ -1,19 +1,34 @@
 import { env, isSim } from "../env";
 import { getSettings } from "./settings";
+import { TIMELINE } from "../config/timeline";
+import { arcProfile, devAt, humanAge, linearProfile, rateAt, realAt, type ClockProfile } from "../../shared/clock";
 
-/** Real-time → baby-time multiplier. 1 in live mode. */
-export const speed = isSim ? env.SIM_SPEED : 1;
+/**
+ * Development clock. Live: real time. Sim: either linear (×SIM_SPEED) or the accelerated arc profile, which
+ * compresses all six days into one sitting (first hour in SIM_ARC_FIRST_HOUR_MIN minutes, then
+ * SIM_ARC_GAP_S real seconds per later milestone). Every server age is in development seconds.
+ */
+export const profile: ClockProfile = !isSim
+  ? linearProfile(1, "live")
+  : env.SIM_PROFILE === "arc"
+    ? arcProfile(TIMELINE.map((s) => s.t), env.SIM_ARC_FIRST_HOUR_MIN, env.SIM_ARC_GAP_S)
+    : linearProfile(env.SIM_SPEED, "linear");
+
+export const isArc = profile.kind === "arc";
+
+/** Nominal development rate (linear profiles); kept for display and older callers. */
+export const speed = profile.kind === "arc" ? 1 : profile.tailRate;
 
 export function launchMs(): number | null {
   const l = getSettings().launchAt;
   return l ? new Date(l).getTime() : null;
 }
 
-/** Age in (sim-)seconds; null before launch. Can be negative if launch is in the future. */
+/** Age in development seconds; null before launch is set. Negative while gestating before a future launch. */
 export function ageAt(nowMs = Date.now()): number | null {
   const l = launchMs();
   if (l === null) return null;
-  return ((nowMs - l) / 1000) * speed;
+  return devAt(profile, (nowMs - l) / 1000);
 }
 
 export function isBorn(): boolean {
@@ -21,36 +36,42 @@ export function isBorn(): boolean {
   return a !== null && a >= 0;
 }
 
-/** Current age in whole seconds, or null if not born. */
+/** Current age in whole development seconds, or null if not born. */
 export function ageS(): number | null {
   const a = ageAt();
   return a === null || a < 0 ? null : Math.floor(a);
 }
 
-/** Convert a baby-time duration (seconds) to real milliseconds. */
+/** Real milliseconds a development-time duration takes from now (at the current rate). */
 export function realMs(babySeconds: number): number {
-  return (babySeconds * 1000) / speed;
+  return (babySeconds * 1000) / rateAt(profile, Math.max(0, ageAt() ?? 0));
 }
 
-/** Real-time label for a development-time offset, e.g. T+01:12 (what people see on the clock). */
+/** Real time (ms since epoch) at which Baby reaches a development age. */
+export function realTimeOfAge(devS: number): number | null {
+  const l = launchMs();
+  return l === null ? null : l + realAt(profile, devS) * 1000;
+}
+
+/**
+ * Background loops have a floor in real time, so an accelerated arc can't turn "every 60 development seconds"
+ * into dozens of calls per real second.
+ */
+export function loopMs(babySeconds: number, floorMs: number, arcFloorMs: number): number {
+  return Math.max(isArc ? arcFloorMs : floorMs, realMs(babySeconds));
+}
+
+/** Development-time offset label, e.g. T+01:12, T+3h, Day 2. */
 export function fmtT(devSeconds: number): string {
-  const r = Math.max(0, Math.round(devSeconds / speed));
+  const r = Math.max(0, Math.round(devSeconds));
+  if (r >= 86400) return `Day ${Math.round(r / 86400)}`;
   const h = Math.floor(r / 3600);
   const mm = String(Math.floor((r % 3600) / 60)).padStart(2, "0");
   const ss = String(r % 60).padStart(2, "0");
   return h ? `T+${h}h${mm}m` : `T+${mm}:${ss}`;
 }
 
-/**
- * Human age for a development-time duration, expressed in REAL elapsed time — the same time the public clock shows.
- * (Development may be SIM_SPEED× faster; what Baby says about its age always matches the clock.)
- */
+/** Human age for a development-time duration ("12 minutes", "2 days 4 hours"). Matches what the site shows. */
 export function fmtAge(devSeconds: number): string {
-  const s = devSeconds / speed;
-  const m = Math.floor(s / 60);
-  if (m < 1) return `${Math.floor(s)} seconds`;
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"}`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ${m % 60} min`;
-  return `${Math.floor(h / 24)} days ${h % 24} hours`;
+  return humanAge(devSeconds);
 }

@@ -23,6 +23,7 @@ import { initSocialState, startMentionPoller } from "./services/social";
 import { startAutonomyLoop } from "./services/autonomy";
 import { startReplyLoop } from "./services/replyLoop";
 import { startThoughtLoop } from "./services/thoughtLoop";
+import { startSimDirector } from "./services/simDirector";
 import { getSettings, setSetting } from "./services/settings";
 import { isSim } from "./env";
 
@@ -96,9 +97,10 @@ async function main() {
   startAutonomyLoop();
   startReplyLoop();
   startThoughtLoop();
+  startSimDirector();
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
-  console.log(`Baby Brain up on :${env.PORT}  MODE=${env.MODE}${env.MODE === "sim" ? `  SIM_SPEED=${env.SIM_SPEED}` : ""}  LLM=${llmProvider}`);
+  console.log(`Baby Brain up on :${env.PORT}  MODE=${env.MODE}${env.MODE === "sim" ? `  SIM_PROFILE=${env.SIM_PROFILE}${env.SIM_PROFILE === "arc" ? "" : ` SIM_SPEED=${env.SIM_SPEED}`}${env.SIM_AUTOSTART ? " AUTOSTART" : ""}` : ""}  LLM=${llmProvider}`);
 }
 
 main().catch((e) => {

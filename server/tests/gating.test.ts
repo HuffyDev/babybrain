@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { requireCap, CapabilityLockedError, hasCap } from "../services/capabilities";
 import { SimWorld } from "../services/adapters/sim/world";
-import { TIMELINE, stageAt } from "../config/timeline";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { ARC, TIMELINE, brainLevelAt, stageAt } from "../config/timeline";
+import { EXTERNAL_CAPABILITIES, NARRATIVE_CAPABILITIES } from "../../shared/types";
 
 describe("capability gating", () => {
   it("a locked capability throws", () => {
@@ -11,18 +14,59 @@ describe("capability gating", () => {
 });
 
 describe("timeline", () => {
-  it("has 31 wired first-hour steps and 7 locked day steps with unique ids", () => {
-    expect(TIMELINE.filter((s) => s.wired && s.t <= 3600)).toHaveLength(31);
-    expect(TIMELINE.filter((s) => !s.wired)).toHaveLength(7);
+  it("has 30 wired steps before the hour, a wired later life, and unique ids", () => {
+    expect(TIMELINE.filter((s) => s.wired && s.t < 3600)).toHaveLength(30);
+    expect(TIMELINE.filter((s) => s.t >= 3600).length).toBeGreaterThanOrEqual(10);
+    expect(TIMELINE.every((s) => s.wired)).toBe(true);
     expect(new Set(TIMELINE.map((s) => s.id)).size).toBe(TIMELINE.length);
-    for (const s of TIMELINE.filter((s) => !s.wired)) expect(s.unlocks.length).toBeGreaterThan(0);
+    for (const s of TIMELINE.filter((s) => s.t > 3600)) expect(s.journal).toBe(true);
   });
-  it("stage progression", () => {
+  it("stage progression follows the arc", () => {
     expect(stageAt(null)).toBe("GESTATING");
-    expect(stageAt(0)).toBe("NEONATAL");
-    expect(stageAt(1800)).toBe("POSTNATAL");
-    expect(stageAt(3600)).toBe("INFANT");
-    expect(stageAt(86400 * 6)).toBe("INFANT"); // day steps are not wired yet
+    expect(stageAt(-5)).toBe("GESTATING");
+    expect(stageAt(0)).toBe("NEWBORN");
+    expect(stageAt(14 * 60)).toBe("INFANT");
+    expect(stageAt(3600)).toBe("TODDLER");
+    expect(stageAt(86400)).toBe("CHILD");
+    expect(stageAt(4 * 86400)).toBe("AWARE");
+    expect(stageAt(6 * 86400)).toBe("AWARE");
+  });
+  it("every stage has an arc phase, in order", () => {
+    expect(ARC.map((p) => p.stage)).toEqual(["GESTATING", "NEWBORN", "INFANT", "TODDLER", "CHILD", "AWARE"]);
+  });
+  it("brain grows monotonically from birth to six days", () => {
+    let prev = -1;
+    for (const t of [0, 60, 600, 840, 3600, 7200, 86400, 3 * 86400, 6 * 86400]) {
+      const v = brainLevelAt(t);
+      expect(v).toBeGreaterThan(prev);
+      prev = v;
+    }
+    expect(brainLevelAt(null)).toBe(0);
+    expect(brainLevelAt(6 * 86400)).toBe(1);
+  });
+});
+
+describe("narrative milestones never grant financial authority or external actions", () => {
+  it("no step after the first hour unlocks an external capability", () => {
+    for (const s of TIMELINE.filter((s) => s.t >= 3600)) {
+      for (const c of s.unlocks) {
+        expect(EXTERNAL_CAPABILITIES).not.toContain(c);
+        expect(NARRATIVE_CAPABILITIES).toContain(c);
+      }
+    }
+  });
+  it("guardian limits, proposals and the executor never read a narrative capability", () => {
+    for (const f of ["config/limits.ts", "services/guardian.ts", "services/proposals.ts", "services/executor.ts", "services/flows.ts", "services/adapters/live/executor.ts"]) {
+      const src = readFileSync(path.resolve(__dirname, "..", f), "utf8");
+      for (const c of NARRATIVE_CAPABILITIES) expect(src, `${f} mentions ${c}`).not.toContain(c);
+    }
+  });
+  it("later-life task handlers never post, reply, propose or execute", () => {
+    const src = readFileSync(path.resolve(__dirname, "../services/tasks/index.ts"), "utf8");
+    const later = src.slice(src.indexOf("// ── LATER LIFE"), src.indexOf("async function behaviourStats"));
+    expect(later.length).toBeGreaterThan(1000);
+    for (const forbidden of ["postToX", "replyOnX", "postIfChosen", "createProposal", "reviewAndExecute", "decideAndAct", "allow: { post", "allow: { reply", "allow: { propose"])
+      expect(later, forbidden).not.toContain(forbidden);
   });
 });
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { interactions, memories, people, slang } from "../db/schema";
 import { MEMORY_KINDS } from "./llm";
@@ -106,9 +106,11 @@ export async function recall(q: { handle?: string | null; keywords?: string[]; t
   if (q.tags?.length) conds.push(sql`${memories.tags} && ARRAY[${sql.join(q.tags.map((t) => sql`${t.toLowerCase()}`), sql`, `)}]::text[]`);
   for (const k of (q.keywords ?? []).filter((k) => k.length >= 3).slice(0, 6)) conds.push(ilike(memories.content, `%${k.replace(/[%_]/g, "")}%`));
   const matched = conds.length ? await db.select().from(memories).where(or(...conds)).orderBy(desc(memories.importance), desc(memories.id)).limit(limit) : [];
+  // EXPANDED_RECALL: also reach back to the earliest meaningful memories
+  const earliest = hasCap("EXPANDED_RECALL") ? await db.select().from(memories).where(sql`${memories.importance} >= 0.5`).orderBy(asc(memories.id)).limit(3) : [];
   const seen = new Set<number>();
   const out = [];
-  for (const m of [...matched, ...important, ...recent]) {
+  for (const m of [...matched, ...earliest, ...important, ...recent]) {
     if (seen.has(m.id)) continue;
     seen.add(m.id);
     out.push(m);

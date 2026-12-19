@@ -1,6 +1,6 @@
 import { AUTONOMY } from "../config/limits";
 import { hasCap } from "./capabilities";
-import { ageS, realMs } from "./clock";
+import { ageS, loopMs } from "./clock";
 import { emit } from "./events";
 import { runTask } from "./orchestrator";
 import { replyOnX, topMentions } from "./social";
@@ -41,7 +41,7 @@ export function startReplyLoop() {
   if (timer) return;
   const tick = () => {
     if (!queue.busy) queue.push("reply", replyOnce);
-    timer = setTimeout(tick, Math.max(1000, realMs(AUTONOMY.MIN_SECONDS_BETWEEN_REPLIES)));
+    timer = setTimeout(tick, loopMs(AUTONOMY.MIN_SECONDS_BETWEEN_REPLIES, 1000, 6000));
   };
   timer = setTimeout(tick, 2000);
 }

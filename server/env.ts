@@ -10,8 +10,22 @@ const schema = z.object({
   NODE_ENV: z.string().default("development"),
   PORT: z.coerce.number().default(5000),
   MODE: z.enum(["sim", "live"]).default("sim"),
-  /** sim development speed. 10 = the first hour of development plays out in 6 real minutes. Clocks always show real time. */
+  /** sim development speed for the linear profile. 10 = the first hour of development plays out in 6 real minutes. */
   SIM_SPEED: z.coerce.number().positive().default(10),
+  /** sim clock: linear (×SIM_SPEED) or arc (accelerated six-day arc in one sitting) */
+  SIM_PROFILE: z.enum(["linear", "arc"]).default("linear"),
+  /** arc profile: real minutes for the first hour, then real seconds per later milestone */
+  SIM_ARC_FIRST_HOUR_MIN: z.coerce.number().positive().default(6),
+  SIM_ARC_GAP_S: z.coerce.number().positive().default(60),
+  /** sim: start a run automatically on boot when none is in progress */
+  SIM_AUTOSTART: z
+    .string()
+    .optional()
+    .transform((v) => v === "1" || v === "true"),
+  /** sim autostart: real seconds of visible gestation before birth */
+  SIM_GESTATION_S: z.coerce.number().min(0).default(20),
+  /** sim autostart: restart the arc this many real minutes after it completes (0 = stay finished) */
+  SIM_LOOP_HOLD_MIN: z.coerce.number().min(0).default(0),
   /** anthropic | mock. Mock is only for keyless local testing and is refused in live mode. */
   LLM_PROVIDER: z.enum(["anthropic", "mock"]).default("anthropic"),
   LLM_MODEL_MAIN: z.string().default("claude-sonnet-5-5"),

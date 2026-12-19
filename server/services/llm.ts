@@ -86,3 +86,28 @@ export async function callJSON<S extends z.ZodType>(opts: {
   // validate again — never trust the wire
   return { output: opts.schema.parse(res.parsed_output), model: res.model };
 }
+
+/** A journal entry (see prompts/journal.md). */
+export const JournalOutput = z.object({
+  title: z.string(),
+  body: z.string(),
+  recalls: z.array(z.number().int()).describe("ids of memories from the data that this entry draws on"),
+  prior_entries: z.array(z.number().int()).describe("ids of earlier journal entries this entry refers back to"),
+  people: z.array(z.string()).describe("handles mentioned, without @, only from the data"),
+  questions: z.array(z.string()),
+  uncertainty: z.string().nullable(),
+  reasoning_summary: z.string(),
+});
+export type JournalOutput = z.infer<typeof JournalOutput>;
+
+/** Metrics a self-directed goal can use. All non-financial by construction. */
+export const GOAL_METRICS = ["words_learned", "people_known", "memories", "questions_asked", "journal_entries"] as const;
+
+export const GoalOutput = z.object({
+  text: z.string().describe("the goal in your words, one sentence"),
+  why: z.string().describe("why, grounded in your memories or journal"),
+  metric: z.enum(GOAL_METRICS),
+  increase: z.number().int().describe("how much the metric should grow by the deadline (1–20)"),
+  reasoning_summary: z.string(),
+});
+export type GoalOutput = z.infer<typeof GoalOutput>;

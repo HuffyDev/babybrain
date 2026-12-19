@@ -4,6 +4,7 @@ import { db } from "../db/client";
 import { events } from "../db/schema";
 import { getState } from "../services/state";
 import { chat } from "../services/chat";
+import { journalPage } from "../services/journal";
 import type { PublicEvent } from "../../shared/types";
 
 export function toPublicEvent(r: typeof events.$inferSelect): PublicEvent {
@@ -42,6 +43,10 @@ export async function publicRoutes(app: FastifyInstance) {
     const r = await chat(req.ip, message, handle);
     if (!r.ok) return reply.code(r.status).send({ error: r.error });
     return { reply: r.reply };
+  });
+  app.get<{ Querystring: { before?: string; limit?: string } }>("/journal", async (req) => {
+    const limit = Math.min(100, Number(req.query.limit ?? 30) || 30);
+    return journalPage(limit, req.query.before ? Number(req.query.before) : undefined);
   });
   app.get<{ Querystring: { before?: string; limit?: string } }>("/events", async (req) => {
     const limit = Math.min(500, Number(req.query.limit ?? 200) || 200);

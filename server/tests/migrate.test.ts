@@ -6,6 +6,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import pg from "pg";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -14,7 +15,10 @@ import { runIdempotentMigrations } from "../db/migrate";
 
 const ADMIN = process.env.TEST_ADMIN_DATABASE_URL;
 const folder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../drizzle");
-const EXPECTED_TABLES = 15;
+// every app table in the latest drizzle snapshot (public schema)
+const snapFiles = fs.readdirSync(path.join(folder, "meta")).filter((f) => f.endsWith("_snapshot.json")).sort();
+const EXPECTED_TABLES = Object.keys(JSON.parse(fs.readFileSync(path.join(folder, "meta", snapFiles[snapFiles.length - 1]), "utf8")).tables).length;
+const MIGRATIONS = readMigrationFiles({ migrationsFolder: folder }).length;
 
 const dbName = `bb_migrate_test_${process.pid}`;
 let pool: pg.Pool | null = null;
@@ -109,7 +113,7 @@ describe.skipIf(!ADMIN)("idempotent boot migrations (real Postgres)", () => {
     const r = await run(pool!);
     expect(r.mode).toBe("fresh-or-journaled");
     expect(await tableCount(pool!)).toBe(EXPECTED_TABLES);
-    expect(await journalRows(pool!)).toBe(1);
+    expect(await journalRows(pool!)).toBe(MIGRATIONS);
   });
 
   it("baselines when the journal table exists but is empty", async () => {
@@ -117,7 +121,7 @@ describe.skipIf(!ADMIN)("idempotent boot migrations (real Postgres)", () => {
     await pool!.query(`create schema drizzle; create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)`);
     const r = await run(pool!);
     expect(r.mode).toBe("baselined");
-    expect(await journalRows(pool!)).toBe(1);
+    expect(await journalRows(pool!)).toBe(MIGRATIONS);
   });
 
   it("repairs a DB whose journal survived but whose tables were dropped", async () => {
@@ -131,7 +135,7 @@ describe.skipIf(!ADMIN)("idempotent boot migrations (real Postgres)", () => {
     expect(r.mode).toBe("repaired");
     expect(r.missingTables.length).toBe(EXPECTED_TABLES);
     expect(await tableCount(pool!)).toBe(EXPECTED_TABLES);
-    expect(await journalRows(pool!)).toBe(1); // no duplicate journal rows
+    expect(await journalRows(pool!)).toBe(MIGRATIONS); // no duplicate journal rows
     expect((await run(pool!)).mode).toBe("fresh-or-journaled");
   });
 
@@ -148,6 +152,6 @@ describe.skipIf(!ADMIN)("idempotent boot migrations (real Postgres)", () => {
     await precreateWithoutJournal(pool!);
     const [a, b] = await Promise.all([run(pool!), run(pool!)]);
     expect([a.mode, b.mode].sort()).toEqual(["baselined", "fresh-or-journaled"]);
-    expect(await journalRows(pool!)).toBe(1);
+    expect(await journalRows(pool!)).toBe(MIGRATIONS);
   });
 });

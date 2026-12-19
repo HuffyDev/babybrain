@@ -5,7 +5,7 @@ import { AUTONOMY } from "../config/limits";
 import type { TaskType } from "../../shared/types";
 import { DECISIONS } from "./llm";
 import { hasCap } from "./capabilities";
-import { ageS, realMs } from "./clock";
+import { ageS, loopMs } from "./clock";
 import { emit } from "./events";
 import { runTask } from "./orchestrator";
 import { computeMetrics, latestSnapshot } from "./market";
@@ -129,7 +129,7 @@ export function startAutonomyLoop() {
   if (timer) return;
   const schedule = () => {
     const babyS = AUTONOMY.MIN_INTERVAL_S + Math.random() * (AUTONOMY.MAX_INTERVAL_S - AUTONOMY.MIN_INTERVAL_S);
-    timer = setTimeout(tick, Math.max(500, realMs(babyS)));
+    timer = setTimeout(tick, loopMs(babyS, 500, 8000));
   };
   const tick = () => {
     const ready = firedMap().has("first_reply") && getSettings().autonomyEnabled;
