@@ -58,10 +58,10 @@ function Console() {
     <div className="console">
       <header className="titlebar">
         <Logo className="h-8 w-8 shrink-0" />
-        <h1 className="min-w-0 flex-1 truncate font-mono text-[clamp(15px,2vw,20px)] tracking-wide text-white">{name}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[clamp(18px,2.4vw,24px)] text-white">{name}</h1>
         {ca && (
           <button
-            className="flex max-w-[55vw] items-center overflow-hidden rounded border border-white/30 bg-void/50 text-[12.5px] text-silver"
+            className="flex max-w-[55vw] items-center overflow-hidden bg-void text-[12.5px] text-ink shadow-[inset_1px_1px_#15297a]"
             title="Copy contract address"
             onClick={() =>
               navigator.clipboard?.writeText(ca).then(() => {
@@ -71,7 +71,7 @@ function Console() {
             }
           >
             <span className="truncate px-3 py-1.5 font-mono">{ca}</span>
-            <b className="border-l border-white/30 bg-white/10 px-3 py-1.5 font-semibold text-white" aria-live="polite">
+            <b className="m-0.5 bg-base px-3 py-1 font-bold text-ink shadow-[inset_1px_1px_#fff,inset_-1px_-1px_#8391bf]" aria-live="polite">
               {copied ? "Copied" : "Copy"}
             </b>
           </button>
@@ -150,6 +150,6 @@ export function App() {
   if (location.pathname.startsWith("/admin")) return <Admin />;
   // bare render of one week (used to generate the week thumbnails): /?capture=14
   const cap = new URLSearchParams(location.search).get("capture");
-  if (cap !== null) return <BrainStage week={Number(cap)} total={40} born={Number(cap) >= 40} frozen className="fixed inset-0 !rounded-none !bg-transparent" />;
+  if (cap !== null) return <BrainStage week={Number(cap)} total={40} born={Number(cap) >= 40} frozen className="fixed inset-0 bg-void" />;
   return <Console />;
 }

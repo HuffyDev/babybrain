@@ -2,9 +2,9 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, use
 import type { Capability } from "@shared/types";
 import { useStore } from "../store";
 import { usePrefersReducedMotion } from "../hooks";
-import type { BrainPulse } from "./Brain3D";
+import type { BrainPulse } from "./Specimen3D";
 
-const Brain3D = lazy(() => import("./Brain3D"));
+const Brain3D = lazy(() => import("./Specimen3D"));
 
 /** Lobe each capability lives in: 0 frontal · 1 parietal · 2 temporal · 3 occipital · 4 cerebellum. */
 const REGION: Partial<Record<Capability, number>> = {
@@ -86,12 +86,8 @@ export function BrainStage({ week, total, born, frozen = false, className = "" }
     [attempt],
   );
 
-  const f = Math.max(0, Math.min(1, week / total));
-  const stillStyle = {
-    opacity: mode === "live" ? 0 : week <= 0 ? 0.25 : 1,
-    filter: born ? `saturate(${0.7 + 0.3 * f})` : `grayscale(0.85) brightness(${0.75 + 0.35 * f}) blur(${((1 - f) * 2.5).toFixed(1)}px)`,
-    transform: `scale(${(0.3 + 0.7 * Math.pow(f, 0.8)).toFixed(3)})`,
-  };
+  // the still is a picture of the finished brain: only shown when the live view can't run
+  const stillStyle = { opacity: mode === "still" && week > 0 ? 0.25 + 0.75 * Math.min(1, week / total) : 0 };
 
   return (
     <div className={`brain-stage ${className}`} data-brain={mode} data-brain-why={why ?? undefined} data-week={week}>
@@ -105,7 +101,7 @@ export function BrainStage({ week, total, born, frozen = false, className = "" }
           </Suspense>
         </Boundary>
       )}
-      <span className="sr-only">{born ? "A fully folded brain, rendered in blue." : week <= 0 ? "An empty scan: nothing has formed yet." : `A scan of a developing brain at week ${week} of ${total}.`}</span>
+      <span className="sr-only">{week <= 0 ? "Nothing has formed yet." : week >= total ? "A cluster of cells in the shape of a whole brain." : `A cluster of cells growing into the shape of a brain, at week ${week} of ${total}.`}</span>
     </div>
   );
 }

@@ -6,37 +6,38 @@
    mono only for timestamps and numbers. */
 
 @theme {
-  --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-serif: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: "Jersey 15", "Inter Tight", ui-sans-serif, sans-serif;
   --font-sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
 
-  --color-void: #04060b;
-  --color-base: #070b14;
-  --color-navy: #0a1122;
-  --color-navy2: #0f1830;
-  --color-navy3: #16223f;
-  --color-line: rgb(148 175 235 / 0.1);
-  --color-line2: rgb(148 175 235 / 0.18);
-  --color-line3: rgb(148 175 235 / 0.3);
-  --color-ink: #e8eef8;
-  --color-silver: #c2cce0;
-  --color-dim: #8f9bb5;
-  --color-mute: #66728c;
-  --color-faint: #2a3550;
-  --color-blue: #3d7bff;
-  --color-blue2: #7aa5ff;
-  --color-blue-deep: #1d3f9e;
-  --color-cyan: #63e2ff;
-  --color-alarm: #ff6464;
-  --color-amber: #f0c56e;
+  --color-void: #fbfcff;
+  --color-base: #e4eaf9;
+  --color-navy: #d6dff5;
+  --color-navy2: #c8d4f1;
+  --color-navy3: #b8c7ec;
+  --color-line: rgb(21 41 122 / 0.14);
+  --color-line2: rgb(21 41 122 / 0.28);
+  --color-line3: rgb(21 41 122 / 0.5);
+  --color-ink: #0a1440;
+  --color-silver: #1d2a62;
+  --color-dim: #45528a;
+  --color-mute: #6b78a6;
+  --color-faint: #aab6da;
+  --color-blue: #2450e0;
+  --color-blue2: #1c3fc4;
+  --color-blue-deep: #15297a;
+  --color-cyan: #12b5d8;
+  --color-alarm: #c4262e;
+  --color-amber: #8a5a00;
 
   /* aliases used by the operator console */
-  --color-ice: #e8eef8;
+  --color-ice: #0a1440;
 }
 
 html {
   background: var(--color-void);
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
   scroll-padding-top: 76px;
   -webkit-text-size-adjust: 100%;
@@ -603,5 +604,192 @@ body {
   .statusbar b {
     color: var(--color-ink);
     font-weight: 600;
+  }
+}
+
+/* ───────────────────────── Retro desktop skin (light) ─────────────────────────
+   Flat window faces with raised and sunken bevels, square corners, a pixel face for names and numbers.
+   Pale blue surfaces, navy ink, royal blue for what is active, cyan for what is next. */
+@layer components {
+  :root {
+    --hi: #ffffff;
+    --sh: #8391bf;
+    --out: inset 1px 1px var(--hi), inset -1px -1px var(--sh);
+    --in: inset 1px 1px var(--sh), inset -1px -1px var(--hi);
+  }
+  .console {
+    background: var(--color-base);
+  }
+  .display,
+  .section-title {
+    font-family: var(--font-pixel);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  .titlebar {
+    background: linear-gradient(90deg, #15297a 0%, #2450e0 60%, #4f86ff 100%);
+    border-bottom: 1px solid #0a1440;
+    padding: 6px 12px;
+  }
+  .titlebar h1,
+  .titlebar h2 {
+    font-family: var(--font-pixel);
+    letter-spacing: 0.02em;
+  }
+  .toolbar {
+    background: var(--color-base);
+    border-bottom: 1px solid var(--sh);
+    box-shadow: inset 0 1px var(--hi);
+  }
+  .tool {
+    border-radius: 0;
+    border: 0;
+    color: var(--color-ink);
+  }
+  .tool:hover {
+    background: transparent;
+    box-shadow: var(--out);
+  }
+  .tool[aria-pressed="true"] {
+    background: var(--color-void);
+    box-shadow: var(--in);
+  }
+  .tool b {
+    color: var(--color-blue);
+    font-family: var(--font-sans);
+    font-weight: 700;
+  }
+  .tool-sep {
+    background: var(--sh);
+    box-shadow: 1px 0 var(--hi);
+  }
+  .win {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-base);
+    box-shadow: var(--out), 0 0 0 1px #9aa6cf;
+  }
+  .win-title {
+    font-weight: 700;
+  }
+  .inset {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-void);
+    box-shadow: var(--in), inset 2px 2px #c5cee8;
+  }
+  .reading dd.v {
+    font-family: var(--font-pixel);
+    font-size: clamp(1.9rem, 2.6vw, 2.4rem);
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .chamber {
+    background:
+      radial-gradient(rgb(36 80 224 / 0.16) 1.2px, transparent 1.6px) 0 0 / 12px 12px,
+      radial-gradient(70% 60% at 50% 50%, #fbfcff 40%, transparent 100%),
+      var(--color-void);
+    box-shadow: var(--in), 0 0 0 1px #9aa6cf;
+  }
+  .bubble {
+    background: #dfe7ff;
+    border: 0;
+    border-radius: 22px;
+    color: var(--color-ink);
+  }
+  .cell {
+    background: var(--color-void);
+    border: 1px solid #aab6da;
+    box-shadow: inset 0 2px 2px rgb(21 41 122 / 0.12);
+  }
+  .cell[data-s="done"] {
+    background: radial-gradient(120% 90% at 30% 20%, #7ea2ff 0%, #2450e0 45%, #15297a 100%);
+    border-color: #15297a;
+    box-shadow: none;
+  }
+  .cell[data-s="now"] {
+    background: radial-gradient(120% 90% at 30% 20%, #9cecff 0%, #12b5d8 55%, #0b8fb0 100%);
+    border-color: #0b8fb0;
+    box-shadow: none;
+  }
+  .cell[data-s="lost"] {
+    background: repeating-linear-gradient(135deg, #b8c7ec 0 4px, var(--color-void) 4px 8px);
+    border-color: #8391bf;
+  }
+  .weekcard {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-base);
+    box-shadow: var(--out), 0 0 0 1px #9aa6cf;
+  }
+  .weekcard[data-s="now"] {
+    background: var(--color-blue);
+  }
+  .weekcard[data-s="now"] span {
+    color: #fff !important;
+  }
+  .thumb {
+    border-radius: 0;
+    background-color: var(--color-void);
+    box-shadow: var(--in);
+    image-rendering: pixelated;
+  }
+  dialog.sheet {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-base);
+    box-shadow: var(--out), 0 0 0 1px #0a1440, 6px 6px 0 rgb(10 20 64 / 0.35);
+  }
+  dialog.sheet::backdrop {
+    background: rgb(21 41 122 / 0.28);
+    backdrop-filter: none;
+  }
+  .statusbar > span {
+    border: 0;
+    border-radius: 0;
+    background: var(--color-base);
+    box-shadow: var(--in);
+    color: var(--color-ink);
+  }
+  .btn,
+  .chip,
+  .field {
+    border-radius: 0;
+  }
+  .btn {
+    border: 0;
+    background: var(--color-base);
+    box-shadow: var(--out), 0 0 0 1px #5d6a99;
+  }
+  .btn:hover {
+    background: var(--color-navy);
+  }
+  .btn-primary,
+  .btn-primary:hover {
+    background: var(--color-blue);
+    color: #fff;
+  }
+  .chip {
+    border: 0;
+    box-shadow: var(--out);
+    color: var(--color-ink);
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--color-void);
+    box-shadow: var(--in);
+  }
+  .field {
+    border: 0;
+    background: var(--color-void);
+    box-shadow: var(--in);
+  }
+  .brain-stage,
+  .surface,
+  .panel {
+    background: transparent;
+  }
+  .pixel {
+    font-family: var(--font-pixel);
   }
 }

@@ -20,7 +20,7 @@ export function Vitals({ v, symbol }: { v: VaultState; symbol: string }) {
   const items: [string, string, string][] = [
     ["Nourishment", fmtSol(v.feesClaimedSol), "Creator fees claimed"],
     ["Feedings", fmtSol(v.spentSol), `${fmtTok(v.boughtTokens)} $${symbol} in ${v.feedings} ${v.feedings === 1 ? "buyback" : "buybacks"}`],
-    ["The Womb", `${fmtTok(v.lockedTokens)} $${symbol}`, v.nextOpensAt ? `Next release ${day(v.nextOpensAt)}` : "Nothing locked yet"],
+    ["The Womb", fmtTok(v.lockedTokens), v.nextOpensAt ? `$${symbol} locked · next release ${day(v.nextOpensAt)}` : "Nothing locked yet"],
     ["Gestation", `${v.lockedPct.toFixed(3)}%`, "Of supply locked"],
   ];
   return (
@@ -28,9 +28,9 @@ export function Vitals({ v, symbol }: { v: VaultState; symbol: string }) {
       <h2 id="vitals-t" className="win-title">
         Vitals
       </h2>
-      <dl className="grid flex-1 grid-cols-2 gap-2 px-2 pb-2 lg:grid-cols-1 lg:grid-rows-4">
+      <dl className="grid flex-1 grid-cols-2 gap-2 px-2 pb-2 lg:grid-cols-1 lg:grid-rows-[repeat(4,minmax(0,1fr))]">
         {items.map(([k, val, sub]) => (
-          <div key={k} className="inset reading" data-reading={k}>
+          <div key={k} className="inset reading min-h-0" data-reading={k}>
             <dt>{k}</dt>
             <dd className="v tnum">{val}</dd>
             <dd className="s">{sub}</dd>
@@ -63,10 +63,10 @@ export function Chamber({ v }: { v: VaultState }) {
   return (
     <section className="win chamber overflow-hidden" aria-label="Scan">
       <div className="pointer-events-none relative z-10 px-4 pt-5 text-center">
-        <h2 className="display text-[clamp(2rem,4.2vw,3.4rem)] leading-none text-ink" data-form>
+        <h2 className="display text-[clamp(2.6rem,5.2vw,4.2rem)] leading-none text-ink" data-form>
           {v.born ? "Born" : v.week === 0 ? "Conception" : cur.form}
         </h2>
-        <div className="mt-3 inline-block rounded bg-blue px-3 py-1 text-[13px] text-white" data-week-label>
+        <div className="mt-2 inline-block bg-blue px-3 py-0.5 text-[13px] text-white" data-week-label>
           {v.week === 0 ? `Week 0 of ${v.totalWeeks} · waiting for the first feeding` : `Week ${v.week} of ${v.totalWeeks} · form ${cur.formIndex} of ${v.totalWeeks / 2}, stage ${cur.stage} of 2`}
         </div>
         {v.week < v.maxWeek && <div className="mt-2 text-[12.5px] text-amber">A lock opened. Reached week {v.maxWeek}, slipped back to {v.week}.</div>}
@@ -76,7 +76,7 @@ export function Chamber({ v }: { v: VaultState }) {
         <Logo className="hidden h-14 w-14 shrink-0 sm:block" />
         {t ? (
           <p className="bubble min-w-0 text-[15.5px] leading-snug" aria-live="polite">
-            <span className="serif text-[1.1rem]">{t.text}</span>
+            <span className="text-[1.05rem] font-medium">{t.text}</span>
             <span className="blink ml-1 inline-block h-4 w-2 translate-y-0.5 bg-blue2" aria-hidden />
           </p>
         ) : (
@@ -87,12 +87,14 @@ export function Chamber({ v }: { v: VaultState }) {
   );
 }
 
+/** The mark: a pixel brain on a navy tile. */
 export function Logo({ className = "h-8 w-8" }: { className?: string }) {
+  const rows = ["..####..", ".######.", "###.####", "########", "####.###", ".######.", "..##.##.", "....##.."];
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect x="1" y="1" width="30" height="30" rx="7" fill="#0a1122" stroke="#7aa5ff" strokeOpacity=".6" />
-      <path d="M9.5 17c0-4.4 3-7.5 6.8-7.5 3.6 0 6.2 2.6 6.2 6 0 3.2-2.3 5.5-5.2 5.5-2.4 0-4-1.6-4-3.6 0-1.7 1.2-2.9 2.8-2.9" fill="none" stroke="#7aa5ff" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="16.7" cy="17.3" r="1.5" fill="#63e2ff" />
+    <svg viewBox="0 0 12 12" className={className} shapeRendering="crispEdges" aria-hidden>
+      <rect width="12" height="12" fill="#15297a" />
+      <rect x="0.5" y="0.5" width="11" height="11" fill="none" stroke="#4f86ff" strokeWidth="1" />
+      {rows.flatMap((r, y) => [...r].map((c, x) => (c === "#" ? <rect key={`${x}.${y}`} x={x + 2} y={y + 2} width="1" height="1" fill={y < 2 ? "#9cecff" : y > 5 ? "#4f86ff" : "#dfe7ff"} /> : null)))}
     </svg>
   );
 }
@@ -176,7 +178,7 @@ function Scope({ week }: { week: number }) {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(148,175,235,0.08)";
+      ctx.strokeStyle = "rgba(21,41,122,0.07)";
       ctx.lineWidth = 1;
       for (let x = 0; x < w; x += 16) {
         ctx.beginPath();
@@ -186,10 +188,8 @@ function Scope({ week }: { week: number }) {
       }
       const bpm = week <= 0 ? 0 : 0.9 + week * 0.02; // beats per second
       const kick = Math.max(0, 1 - (now - fed.current) / 1500);
-      ctx.strokeStyle = "#63e2ff";
-      ctx.lineWidth = 1.6;
-      ctx.shadowColor = "rgba(99,226,255,0.6)";
-      ctx.shadowBlur = 6;
+      ctx.strokeStyle = "#2450e0";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       const t = reduced ? 0 : now / 1000;
       for (let x = 0; x <= w; x += 2) {
@@ -198,7 +198,6 @@ function Scope({ week }: { week: number }) {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
-      ctx.shadowBlur = 0;
       if (!reduced) raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -220,7 +219,7 @@ export function SigTrace({ sig }: { sig: string }) {
     return out;
   }, [sig]);
   return (
-    <svg viewBox="0 0 200 16" preserveAspectRatio="none" className="mt-1.5 h-3.5 w-full text-blue2" aria-hidden>
+    <svg viewBox="0 0 200 16" preserveAspectRatio="none" className="mt-1.5 h-3.5 w-full text-blue" aria-hidden>
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -259,7 +258,7 @@ export function Monitor({ v, symbol }: { v: VaultState; symbol: string }) {
           ) : (
             rows.map((r, i) =>
               r.kind === "week" ? (
-                <div key={`w${r.w.week}`} className="border-b border-line bg-blue/10 px-3 py-2.5">
+                <div key={`w${r.w.week}`} className="border-b border-line bg-navy px-3 py-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[13.5px] font-semibold text-blue2">Week {r.w.week}</span>
                     <span className="tnum text-[12px] text-mute">{stamp(r.ts)}</span>
@@ -323,7 +322,7 @@ export function Term({ v }: { v: VaultState }) {
     <section className="win flex-row items-center gap-5 px-4 py-3" aria-label="Term">
       <div className="shrink-0">
         <div className="text-[14px] font-semibold text-ink">Term</div>
-        <div className="tnum font-mono text-[1.5rem] leading-none text-ink" data-term>
+        <div className="tnum pixel text-[1.7rem] leading-none text-ink" data-term>
           {v.week} <span className="text-[13px] text-mute">/ {v.totalWeeks}</span>
         </div>
       </div>
