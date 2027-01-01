@@ -259,7 +259,75 @@ export interface AnatomyPart {
   unlockAt: number | null;
 }
 
+/** One of the 40 weeks of gestation (vault mode). */
+export interface GestationWeek {
+  week: number;
+  form: string;
+  formIndex: number;
+  stage: 1 | 2;
+  /** scan note: a plain description of the brain that week */
+  note: string;
+  /** what Baby gains that week, if anything */
+  gain: string | null;
+  unlocks: Capability[];
+}
+
+export interface VaultLock {
+  id: number;
+  ts: string;
+  tokens: number;
+  sol: number;
+  escrow: string;
+  proofUrl: string | null;
+  /** when the lock opens (real time; estimated from the development clock in sim) */
+  opensAt: string | null;
+  active: boolean;
+}
+
+export interface VaultEvent {
+  kind: "fed" | "fueled";
+  ts: string;
+  sol: number;
+  tokens: number | null;
+  sig: string | null;
+  proofUrl: string | null;
+}
+
+/** Everything the vault view needs. All amounts come from recorded transactions. */
+export interface VaultState {
+  enabled: boolean;
+  weekPct: number;
+  totalWeeks: number;
+  /** current week: floor(active locked % / weekPct), capped at totalWeeks */
+  week: number;
+  /** highest week ever reached */
+  maxWeek: number;
+  born: boolean;
+  bornAt: string | null;
+  supply: number;
+  feesClaimedSol: number;
+  spentSol: number;
+  boughtTokens: number;
+  feedings: number;
+  lockedTokens: number;
+  lockedPct: number;
+  /** locked % needed for the next week (null at full term) */
+  nextPct: number | null;
+  nextOpensAt: string | null;
+  lastFedAt: string | null;
+  lockDays: number;
+  feedShare: number;
+  wallet: string | null;
+  limits: { maxPerFeedingSol: number; maxPerHourSol: number; maxPerDaySol: number; minSecondsBetween: number };
+  locks: VaultLock[];
+  history: VaultEvent[];
+  weeks: (GestationWeek & { pct: number; reachedAt: string | null; proofUrl: string | null; journalId: number | null })[];
+  /** false when this deployment cannot feed (e.g. live locking not wired) */
+  feedingAvailable: boolean;
+}
+
 export interface PublicState {
+  vault: VaultState;
   mode: "sim" | "live";
   /** nominal sim speed (linear profile); see `clock` for the actual mapping */
   simSpeed: number;

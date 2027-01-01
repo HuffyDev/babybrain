@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "../../../db/client";
 import { actions } from "../../../db/schema";
+import { env } from "../../../env";
 import { ageAt } from "../../clock";
 import { getSettings } from "../../settings";
 import type { ChainAdapter, ExecutorAdapter, MarketAdapter, SocialAdapter, Trade } from "../types";
@@ -12,15 +13,21 @@ let postCounter = 0;
 const postRng = rng(4242);
 
 export function simWorld(): SimWorld {
-  if (!world) world = new SimWorld(getSettings().simSeed);
+  if (!world) world = newWorld();
   return world;
+}
+
+function newWorld() {
+  const w = new SimWorld(getSettings().simSeed);
+  if (env.GROWTH_MODE === "vault") w.feeRate = env.SIM_FEE_RATE;
+  return w;
 }
 
 const nowAge = () => Math.max(0, ageAt() ?? 0);
 
 /** Rebuild the world from seed + the treasury buys recorded in the DB (restart-safe). */
 export async function rebuildSimWorld() {
-  world = new SimWorld(getSettings().simSeed);
+  world = newWorld();
   tradeCursor = 0;
   const buys = await db
     .select()
@@ -44,7 +51,7 @@ export const simChain: ChainAdapter = {
   async getTokenInfo() {
     const w = simWorld();
     const s = getSettings();
-    return { mint: s.tokenMint ?? w.mint, name: s.tokenName ?? "Baby Brain", symbol: s.tokenSymbol ?? "BRAIN", supply: SIM_SUPPLY, decimals: 6 };
+    return { mint: s.tokenMint ?? w.mint, name: s.tokenName ?? "Brainchild", symbol: s.tokenSymbol ?? "BRAINCHILD", supply: SIM_SUPPLY, decimals: 6 };
   },
   async getTreasurySol() {
     const w = simWorld();
@@ -115,5 +122,18 @@ export const simExecutor: ExecutorAdapter = {
     const sig = "SIM" + fakeB58(postRng, 85);
     const { tokensOut } = simWorld().treasuryBuy(amountSol, nowAge(), sig);
     return { sig, proofUrl: `/sim/tx/${sig}`, tokensOut };
+  },
+  async claimFees() {
+    const w = simWorld();
+    w.advance(nowAge());
+    const [r] = (await db.execute<{ sum: number | null }>(sql`select sum(sol)::float8 as sum from fee_claims`)).rows;
+    const sol = w.feesAccrued - (r?.sum ?? 0);
+    if (sol < 0.02) return null;
+    const sig = "SIM" + fakeB58(postRng, 85);
+    return { sol, sig, proofUrl: `/sim/tx/${sig}` };
+  },
+  async lock() {
+    const sig = "SIM" + fakeB58(postRng, 85);
+    return { escrow: fakeB58(postRng, 44), sig, proofUrl: `/sim/tx/${sig}` };
   },
 };

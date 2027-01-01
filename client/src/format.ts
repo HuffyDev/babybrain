@@ -60,3 +60,11 @@ export function shortSig(s: string | null, n = 6): string {
 export function timeOf(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour12: false });
 }
+
+/** Token amounts → "12.08M", "430,101". */
+export function fmtTok(v: number | null): string {
+  if (v === null || v === undefined) return "—";
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  return Math.round(v).toLocaleString();
+}

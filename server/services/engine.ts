@@ -9,6 +9,7 @@ import { capabilityMap, unlock } from "./capabilities";
 import { runStepTask } from "./tasks";
 import { queue } from "./queue";
 import { writeJournal } from "./journal";
+import { vaultMode } from "./growth";
 
 /** step id → skipped? */
 const fired = new Map<string, boolean>();
@@ -71,6 +72,8 @@ export async function tick() {
   try {
     const age = ageAt();
     if (age === null || age < 0) return;
+    // vault mode: development is driven by the vault (see vault.ts), not by this schedule
+    if (vaultMode) return;
     for (const step of TIMELINE) {
       if (step.t > age) break;
       if (!step.wired || fired.has(step.id)) continue;

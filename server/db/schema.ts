@@ -243,3 +243,43 @@ export const goals = pgTable("goals", {
   status: text("status").notNull().default("ACTIVE"), // ACTIVE | MET | MISSED
   result: text("result"),
 });
+
+/** Creator fees claimed into the treasury ("nourishment"). */
+export const feeClaims = pgTable("fee_claims", {
+  id: serial("id").primaryKey(),
+  ts: ts(),
+  ageS: integer("age_s"),
+  sol: doublePrecision("sol").notNull(),
+  txSig: text("tx_sig"),
+  proofUrl: text("proof_url"),
+});
+
+/** Every feeding is locked in a fixed-term escrow. Active locks are what Baby's development is made of. */
+export const locks = pgTable(
+  "locks",
+  {
+    id: serial("id").primaryKey(),
+    ts: ts(),
+    ageS: integer("age_s").notNull(),
+    tokens: doublePrecision("tokens").notNull(),
+    sol: doublePrecision("sol").notNull(),
+    escrow: text("escrow").notNull(),
+    txSig: text("tx_sig"),
+    proofUrl: text("proof_url"),
+    /** development age at which the lock opens (real seconds in live mode) */
+    cliffAgeS: doublePrecision("cliff_age_s").notNull(),
+    actionId: integer("action_id"),
+  },
+  (t) => [index("locks_cliff_idx").on(t.cliffAgeS)],
+);
+
+/** The first time each week of gestation was reached (weeks can slip back when locks expire; this row stays). */
+export const weeksReached = pgTable("weeks_reached", {
+  week: integer("week").primaryKey(),
+  ts: ts(),
+  ageS: integer("age_s"),
+  lockedTokens: doublePrecision("locked_tokens").notNull(),
+  txSig: text("tx_sig"),
+  proofUrl: text("proof_url"),
+  status: text("status").notNull().default("running"), // running | done | failed
+});

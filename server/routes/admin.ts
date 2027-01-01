@@ -6,6 +6,7 @@ import { emit, markDirty } from "../services/events";
 import { getSettings, setSetting } from "../services/settings";
 import { adminStatus, skipStep } from "../services/engine";
 import { resetSim } from "../services/reset";
+import { expireOldestLock } from "../services/vault";
 import { startSimRun } from "../services/simDirector";
 
 function authorized(req: FastifyRequest): boolean {
@@ -107,6 +108,15 @@ export async function adminRoutes(app: FastifyInstance) {
     const at = await startSimRun("operator");
     await human(`sim restarted with ${env.SIM_GESTATION_S}s gestation`, { launchAt: at });
     return { ok: true, launchAt: at };
+  });
+
+  /** Sim: open the oldest active lock now, to show Baby slipping back a week. */
+  app.post("/sim/expire-lock", async (_req, reply) => {
+    if (!isSim) return reply.code(400).send({ error: "only available in MODE=sim" });
+    const id = await expireOldestLock();
+    if (id === null) return reply.code(400).send({ error: "no active lock" });
+    await human(`sim: lock #${id} opened early (simulation only; real locks cannot be opened early)`, { lockId: id });
+    return { ok: true, lockId: id };
   });
 
   app.post("/sim/reset", async (_req, reply) => {

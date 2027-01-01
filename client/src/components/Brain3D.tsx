@@ -10,9 +10,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
  * Vertex channel aInfo: r = sulcal depth (0 sulcus … 1 gyral crown), g = lobe id / 8, b = hemisphere.
  *
  * Everything that moves is tied to state:
- *  - level (0–1, from the development clock) → colour, intensity, rim light and neural activity
- *  - unlock pulse → a wave travelling out from the lobe that capability lives in
- *  - gestating → small, translucent, dim; birth → a distinct swell and flash, once
+ *  - week (0–40, from the share of supply locked) → size, folding (smooth until week 23), colour and intensity
+ *  - unlock or feeding → a pulse travelling out from a lobe
+ *  - unborn → seen as a scan (monochrome, grain); birth → the scan falls away, with a swell and a flash, once
  * Reduced motion: no auto-rotation, no breathing, pulses become a brief glow. Drag-to-orbit always works.
  */
 
@@ -24,14 +24,32 @@ export interface BrainPulse {
 }
 
 export interface Brain3DProps {
-  level: number;
-  gestating: boolean;
+  /** week of gestation, 0–total. Drives size, folding, colour and intensity. */
+  week: number;
+  total: number;
+  /** false = still in the womb: shown as a scan (monochrome, grainy). */
+  born: boolean;
   /** Date.now() of a birth seen live (null = no transition to play) */
   birthAt: number | null;
   pulse: BrainPulse | null;
   reduced: boolean;
+  /** fixed pose, no idle motion (used to render the week thumbnails) */
+  frozen?: boolean;
   onReady: () => void;
   onFail: (why: string) => void;
+}
+
+/** How a given week looks. The cortex is smooth until the first fold (week 23) and fully folded by week 38. */
+export function weekLook(week: number, total: number) {
+  const f = Math.max(0, Math.min(1, week / total));
+  const t = Math.max(0, Math.min(1, (week - 22) / 16));
+  return {
+    level: f,
+    fold: t * t * (3 - 2 * t),
+    scale: week <= 0 ? 0.22 : 0.3 + 0.7 * Math.pow(f, 0.8),
+    // plate → groove → tube: long and thin at first, rounding out as the vesicles swell
+    early: 1 - Math.max(0, Math.min(1, (week - 3) / 10)),
+  };
 }
 
 const COLORS = {
@@ -43,17 +61,22 @@ const COLORS = {
 
 const vert = /* glsl */ `
   attribute vec4 aInfo;
+  attribute vec3 aSmooth;
+  attribute vec3 aSmoothN;
   uniform vec3 uCenter;
   uniform float uRadius;
+  uniform float uFold;
   varying vec3 vN;
   varying vec3 vV;
   varying vec3 vP;
   varying float vDepth;
   void main() {
     vDepth = aInfo.r;
-    vP = (position - uCenter) / uRadius;
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vN = normalize(normalMatrix * normal);
+    vec3 pos = mix(aSmooth, position, uFold);
+    vec3 nrm = normalize(mix(aSmoothN, normal, uFold));
+    vP = (pos - uCenter) / uRadius;
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    vN = normalize(normalMatrix * nrm);
     vV = -mv.xyz;
     gl_Position = projectionMatrix * mv;
   }
@@ -66,6 +89,8 @@ const frag = /* glsl */ `
   uniform float uFlash;
   uniform float uPulseT;
   uniform float uReduced;
+  uniform float uFold;
+  uniform float uScan;
   uniform vec3 uPulseC;
   uniform vec3 uDeep;
   uniform vec3 uBlue;
@@ -89,7 +114,7 @@ const frag = /* glsl */ `
     float fres = pow(1.0 - max(dot(N, V), 0.0), 2.4);
 
     // folds: sulci stay dark, gyral crowns catch the light (colours are linear; converted to sRGB at the end)
-    float crown = smoothstep(0.3, 0.95, vDepth);
+    float crown = mix(1.0, smoothstep(0.3, 0.95, vDepth), uFold);
     float lv = clamp(uLevel, 0.0, 1.0);
     vec3 tint = mix(uNewborn, uBlue, smoothstep(0.05, 0.6, lv));
     vec3 gyrus = mix(tint, vec3(0.3, 0.5, 1.0), 0.18 + 0.1 * lv) * (0.55 + 0.4 * lv);
@@ -118,6 +143,13 @@ const frag = /* glsl */ `
     // gestation: a faint outline of what it will become
     float alpha = mix(1.0, 0.16 + fres * 0.55, uGest);
     col = mix(col, uBlue * (0.12 + fres * 0.9), uGest * 0.9);
+    // unborn: seen through a scan. Monochrome, a little grain, brighter at the edges.
+    if (uScan > 0.001) {
+      float lum = dot(col, vec3(0.3, 0.5, 0.2));
+      float grain = fract(sin(dot(gl_FragCoord.xy + floor(uTime * 12.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      vec3 scan = vec3(0.62, 0.78, 1.0) * (lum * 1.9 + 0.035 + fres * 0.1) * (1.0 + grain * 0.22);
+      col = mix(col, scan, uScan);
+    }
     gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
   }
@@ -131,6 +163,70 @@ interface Loaded {
   regions: THREE.Vector3[]; // normalised centroids per lobe
   /** bounds of the whole scene in its own space (includes gltfpack's dequantisation transform) */
   fit: { center: THREE.Vector3; radius: number };
+}
+
+/**
+ * The unfolded brain: the same mesh relaxed until the folds are gone (as the cortex is before week 23).
+ * Stored per vertex so the shader can blend smooth → folded as the weeks pass.
+ */
+function addSmoothCopy(g: THREE.BufferGeometry) {
+  const pos = g.getAttribute("position");
+  const idx = g.getIndex();
+  const n = pos.count;
+  let cur = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    cur[i * 3] = pos.getX(i);
+    cur[i * 3 + 1] = pos.getY(i);
+    cur[i * 3 + 2] = pos.getZ(i);
+  }
+  if (idx) {
+    // neighbour lists (CSR) from the triangle index
+    const deg = new Uint32Array(n + 1);
+    const tri = idx.array;
+    for (let i = 0; i < tri.length; i += 3) for (let k = 0; k < 3; k++) deg[tri[i + k] + 1] += 2;
+    for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+    const fill = deg.slice(0, n);
+    const nb = new Uint32Array(deg[n]);
+    for (let i = 0; i < tri.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = tri[i + k];
+        nb[fill[a]++] = tri[i + ((k + 1) % 3)];
+        nb[fill[a]++] = tri[i + ((k + 2) % 3)];
+      }
+    let next = new Float32Array(n * 3);
+    for (let it = 0; it < 70; it++) {
+      for (let v = 0; v < n; v++) {
+        const a = deg[v];
+        const b = deg[v + 1];
+        if (b === a) {
+          next[v * 3] = cur[v * 3];
+          next[v * 3 + 1] = cur[v * 3 + 1];
+          next[v * 3 + 2] = cur[v * 3 + 2];
+          continue;
+        }
+        let x = 0;
+        let y = 0;
+        let z = 0;
+        for (let j = a; j < b; j++) {
+          const o = nb[j] * 3;
+          x += cur[o];
+          y += cur[o + 1];
+          z += cur[o + 2];
+        }
+        const w = 1 / (b - a);
+        next[v * 3] = cur[v * 3] * 0.45 + x * w * 0.55;
+        next[v * 3 + 1] = cur[v * 3 + 1] * 0.45 + y * w * 0.55;
+        next[v * 3 + 2] = cur[v * 3 + 2] * 0.45 + z * w * 0.55;
+      }
+      [cur, next] = [next, cur];
+    }
+  }
+  const smooth = new THREE.BufferGeometry();
+  smooth.setAttribute("position", new THREE.BufferAttribute(cur, 3));
+  if (idx) smooth.setIndex(idx);
+  smooth.computeVertexNormals();
+  g.setAttribute("aSmooth", smooth.getAttribute("position"));
+  g.setAttribute("aSmoothN", smooth.getAttribute("normal"));
 }
 
 let loading: Promise<Loaded> | null = null;
@@ -153,6 +249,7 @@ function loadBrain(): Promise<Loaded> {
         g.setAttribute("aInfo", info);
         // the compressed model ships positions only; smooth normals are rebuilt here (≈45k vertices, a few ms)
         if (!g.getAttribute("normal")) g.computeVertexNormals();
+        addSmoothCopy(g);
         g.computeBoundingSphere();
         const center = g.boundingSphere!.center.clone();
         const radius = g.boundingSphere!.radius;
@@ -179,7 +276,7 @@ function loadBrain(): Promise<Loaded> {
 
 const easeOutBack = (x: number) => 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
 
-function Brain({ data, level, gestating, birthAt, pulse, reduced, onFps }: { data: Loaded } & Omit<Brain3DProps, "onReady" | "onFail"> & { onFps: (fps: number) => void }) {
+function Brain({ data, week, total, born, birthAt, pulse, reduced, frozen, onFps }: { data: Loaded } & Omit<Brain3DProps, "onReady" | "onFail"> & { onFps: (fps: number) => void }) {
   const group = useRef<THREE.Group>(null);
   const { camera, gl } = useThree();
   const frames = useRef({ n: 0, t0: performance.now(), reported: false });
@@ -192,8 +289,10 @@ function Brain({ data, level, gestating, birthAt, pulse, reduced, onFps }: { dat
         transparent: true,
         uniforms: {
           uTime: { value: 0 },
-          uLevel: { value: gestating ? 0 : level },
-          uGest: { value: gestating ? 1 : 0 },
+          uLevel: { value: weekLook(week, total).level },
+          uGest: { value: week <= 0 ? 1 : 0 },
+          uFold: { value: weekLook(week, total).fold },
+          uScan: { value: born ? 0 : 1 },
           uFlash: { value: 0 },
           uPulseT: { value: -1 },
           uReduced: { value: reduced ? 1 : 0 },
@@ -228,41 +327,45 @@ function Brain({ data, level, gestating, birthAt, pulse, reduced, onFps }: { dat
     return c;
   }, [camera, gl]);
   useEffect(() => {
-    controls.autoRotate = !reduced;
+    controls.autoRotate = !reduced && !frozen;
     controls.autoRotateSpeed = 0.45;
-  }, [controls, reduced]);
+  }, [controls, reduced, frozen]);
+  const size = useRef(weekLook(week, total).scale);
   useEffect(() => () => controls.dispose(), [controls]);
 
   useFrame((state, dt) => {
     const u = material.uniforms;
     const t = state.clock.elapsedTime;
-    u.uTime.value = reduced ? 0 : t;
+    u.uTime.value = reduced || frozen ? 0 : t;
     u.uReduced.value = reduced ? 1 : 0;
-    // colour and intensity follow development gradually
-    const target = gestating ? 0 : level;
-    u.uLevel.value += (target - u.uLevel.value) * Math.min(1, dt * 0.8);
-    // gestation fades away at birth
+    const look = weekLook(week, total);
+    const still = reduced || !!frozen;
+    const ease = (k: number) => (frozen ? 1 : Math.min(1, dt * k));
+    // colour, intensity and folding follow the weeks gradually (they also ease back when a week is lost)
+    u.uLevel.value += (look.level - u.uLevel.value) * ease(0.8);
+    u.uFold.value += (look.fold - u.uFold.value) * ease(0.6);
     const sinceBirth = birthAt ? (Date.now() - birthAt) / 1000 : Infinity;
-    const gestTarget = gestating ? 1 : 0;
-    u.uGest.value += (gestTarget - u.uGest.value) * Math.min(1, dt * (sinceBirth < 4 ? 2.5 : 6));
+    u.uGest.value += ((week <= 0 ? 1 : 0) - u.uGest.value) * ease(3);
+    // birth: the scan falls away and the brain is seen in colour for the first time
+    u.uScan.value += ((born ? 0 : 1) - u.uScan.value) * ease(sinceBirth < 6 ? 0.9 : 4);
     u.uFlash.value = sinceBirth < 2.6 ? Math.sin(Math.min(1, sinceBirth / 2.6) * Math.PI) * (reduced ? 0.5 : 1) : 0;
     material.transparent = u.uGest.value > 0.01;
     material.depthWrite = u.uGest.value < 0.5;
 
-    // pulse on unlock
+    // pulse on unlock / feeding
     if (pulse && Date.now() - pulse.at < 3200) {
       u.uPulseT.value = (Date.now() - pulse.at) / 1000;
       u.uPulseC.value.copy(data.regions[pulse.region] ?? data.regions[0]);
     } else u.uPulseT.value = -1;
 
-    // scale: small while gestating, a swell at birth, slow breathing after
+    // size follows the weeks; a swell at birth; slow breathing
     const g = group.current;
     if (g) {
-      let s = 1;
-      if (gestating) s = 0.74 + (reduced ? 0 : Math.sin(t * 1.6) * 0.008);
-      else if (sinceBirth < 2.4 && !reduced) s = 0.74 + 0.26 * easeOutBack(Math.min(1, sinceBirth / 2.4));
-      else s = 1 + (reduced ? 0 : Math.sin(t * 0.8) * 0.006);
-      g.scale.setScalar(s);
+      size.current += (look.scale - size.current) * ease(0.7);
+      let s = size.current * (still ? 1 : 1 + Math.sin(t * 0.8) * 0.006);
+      if (sinceBirth < 2.4 && !reduced) s *= 0.9 + 0.1 * easeOutBack(Math.min(1, sinceBirth / 2.4));
+      const e = look.early;
+      g.scale.set(s * (1 + 0.55 * e), s * (1 - 0.5 * e), s * (1 - 0.35 * e));
     }
     controls.update();
 

@@ -145,6 +145,10 @@ export class SimWorld {
   vTok = V_TOK0;
   realSol = 0;
   treasurySol = SIM_TREASURY_START;
+  /** creator-fee rate on trade volume (vault mode raises it; see SIM_FEE_RATE) */
+  feeRate = CREATOR_FEE;
+  /** total creator fees paid into the treasury so far */
+  feesAccrued = 0;
   holders = new Map<string, number>();
   applied: AppliedTrade[] = [];
   private cursor = 0;
@@ -273,7 +277,10 @@ export class SimWorld {
     this.vTok -= out;
     this.realSol += solIn;
     this.holders.set(wallet, (this.holders.get(wallet) ?? 0) + out);
-    if (!treasury) this.treasurySol += sol * CREATOR_FEE;
+    if (!treasury) {
+      this.treasurySol += sol * this.feeRate;
+      this.feesAccrued += sol * this.feeRate;
+    }
     this.applied.push({ sig, ageS: at, wallet, side: "buy", sol, tokens: out, treasury });
     return out;
   }
@@ -291,7 +298,8 @@ export class SimWorld {
     const left = bal - tokens;
     if (left < 1) this.holders.delete(wallet);
     else this.holders.set(wallet, left);
-    this.treasurySol += solOut * CREATOR_FEE;
+    this.treasurySol += solOut * this.feeRate;
+    this.feesAccrued += solOut * this.feeRate;
     this.applied.push({ sig, ageS: at, wallet, side: "sell", sol: solOut * 0.99, tokens, treasury: false });
   }
 

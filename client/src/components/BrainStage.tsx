@@ -8,11 +8,11 @@ const Brain3D = lazy(() => import("./Brain3D"));
 
 /** Lobe each capability lives in: 0 frontal · 1 parietal · 2 temporal · 3 occipital · 4 cerebellum. */
 const REGION: Partial<Record<Capability, number>> = {
-  READ_X: 2, REPLY_X: 2, LEARN_SLANG: 2, LONG_TERM_MEMORY: 2, RECOGNIZE_USERS: 2, EXPANDED_RECALL: 2, LONG_FORM_JOURNAL: 2,
-  READ_TOKEN: 1, READ_HOLDERS: 1, CONNECT_EXPERIENCES: 1, DAILY_REFLECTION: 1,
-  READ_TRADES: 3, ANALYZE_MARKET: 3,
-  POST_X: 4, EXECUTE_BUYBACK: 4,
-  CHAT_WEB: 0, PROPOSE_ACTION: 0, ASK_QUESTIONS: 0, SELF_MODEL: 0, DESCRIBE_UNCERTAINTY: 0, SELF_DIRECTED_GOALS: 0,
+  READ_X: 2, REPLY_X: 2, LEARN_SLANG: 2, LONG_TERM_MEMORY: 2, RECOGNIZE_USERS: 2,
+  READ_TRADES: 1, CONNECT_EXPERIENCES: 1, DAILY_REFLECTION: 1,
+  READ_TOKEN: 3, READ_HOLDERS: 3,
+  POST_X: 4,
+  CHAT_WEB: 0, ASK_QUESTIONS: 0,
 };
 
 /** Decide up front whether to try WebGL at all. `?still` forces the static image (for checks and slow devices). */
@@ -43,30 +43,34 @@ class Boundary extends Component<{ onError: (why: string) => void; children: Rea
 }
 
 /**
- * The brain, given room. A still render is always underneath (instant first paint, and the fallback when WebGL
+ * The brain in its chamber. A still render is always underneath (instant first paint, and the fallback when WebGL
  * is unavailable or fails); the live model fades in over it once it has drawn a frame.
  */
-export function BrainStage({ level, gestating, ageS, className = "" }: { level: number; gestating: boolean; ageS: number | null; className?: string }) {
+export function BrainStage({ week, total, born, frozen = false, className = "" }: { week: number; total: number; born: boolean; frozen?: boolean; className?: string }) {
   const reduced = usePrefersReducedMotion();
   const can3D = useMemo(webglOk, []);
   const [mode, setMode] = useState<"loading" | "live" | "still">(can3D ? "loading" : "still");
   const [why, setWhy] = useState<string | null>(can3D ? null : "webgl unavailable");
   const lastUnlock = useStore((s) => s.lastUnlock);
+  const lastFed = useStore((s) => s.lastFed);
 
-  // birth seen live (or within a few seconds of it) plays the birth transition
+  // a birth seen live plays the birth transition
   const [birthAt, setBirthAt] = useState<number | null>(null);
-  const wasGestating = useRef<boolean | null>(null);
+  const wasBorn = useRef<boolean | null>(null);
   useEffect(() => {
-    if (wasGestating.current === true && !gestating) setBirthAt(Date.now());
-    if (wasGestating.current === null && !gestating && ageS !== null && ageS >= 0 && ageS < 4) setBirthAt(Date.now());
-    wasGestating.current = gestating;
-  }, [gestating, ageS]);
+    if (wasBorn.current === false && born) setBirthAt(Date.now());
+    wasBorn.current = born;
+  }, [born]);
 
   const pulse: BrainPulse | null = useMemo(() => {
-    if (!lastUnlock) return null;
-    const cap = lastUnlock.caps.find((c) => REGION[c as Capability] !== undefined) as Capability | undefined;
-    return { at: lastUnlock.at, region: cap ? REGION[cap]! : 0 };
-  }, [lastUnlock]);
+    const u = lastUnlock && (!lastFed || lastUnlock.at >= lastFed) ? lastUnlock : null;
+    if (u) {
+      const cap = u.caps.find((c) => REGION[c as Capability] !== undefined) as Capability | undefined;
+      return { at: u.at, region: cap ? REGION[cap]! : 0 };
+    }
+    // a feeding is felt from week 12 on: a kick, low in the brainstem
+    return lastFed && week >= 12 ? { at: lastFed, region: 4 } : null;
+  }, [lastUnlock, lastFed, week]);
 
   const onReady = useCallback(() => setMode("live"), []);
   // a lost GPU context (tab backgrounded, driver reset) gets two fresh attempts before settling on the still
@@ -82,24 +86,26 @@ export function BrainStage({ level, gestating, ageS, className = "" }: { level: 
     [attempt],
   );
 
-  const stillStyle = gestating
-    ? { opacity: 0.32, filter: "saturate(0.35) brightness(0.6) blur(0.5px)", transform: "scale(0.76)" }
-    : { opacity: mode === "live" ? 0 : 1, filter: `saturate(${0.55 + 0.45 * level}) brightness(${0.7 + 0.4 * level})`, transform: "scale(1)" };
+  const f = Math.max(0, Math.min(1, week / total));
+  const stillStyle = {
+    opacity: mode === "live" ? 0 : week <= 0 ? 0.25 : 1,
+    filter: born ? `saturate(${0.7 + 0.3 * f})` : `grayscale(0.85) brightness(${0.75 + 0.35 * f}) blur(${((1 - f) * 2.5).toFixed(1)}px)`,
+    transform: `scale(${(0.3 + 0.7 * Math.pow(f, 0.8)).toFixed(3)})`,
+  };
 
   return (
-    <div className={`brain-stage ${className}`} data-brain={mode} data-brain-why={why ?? undefined} data-level={level.toFixed(3)}>
-      <img src="/models/brain-still.webp" alt="" className="brain-still" style={{ ...stillStyle, animation: mode !== "live" && !reduced && !gestating ? "still-breathe 7s ease-in-out infinite" : undefined }} draggable={false} />
+    <div className={`brain-stage ${className}`} data-brain={mode} data-brain-why={why ?? undefined} data-week={week}>
+      <img src="/models/brain-still.webp" alt="" className="brain-still" style={stillStyle} draggable={false} />
       {mode !== "still" && (
         <Boundary key={attempt} onError={onFail}>
           <Suspense fallback={null}>
             <div style={{ position: "absolute", inset: 0, opacity: mode === "live" ? 1 : 0, transition: "opacity 0.9s ease" }}>
-              <Brain3D level={level} gestating={gestating} birthAt={birthAt} pulse={pulse} reduced={reduced} onReady={onReady} onFail={onFail} />
+              <Brain3D week={week} total={total} born={born} birthAt={birthAt} pulse={pulse} reduced={reduced} frozen={frozen} onReady={onReady} onFail={onFail} />
             </div>
           </Suspense>
         </Boundary>
       )}
-      <span className="sr-only">{gestating ? "A faint outline of a brain, not yet born." : `A human-like cortex rendered in blue, ${Math.round(level * 100)}% developed.`}</span>
-      {mode === "live" && <div className="pointer-events-none absolute bottom-4 right-5 kicker text-[10px] text-mute">Drag to turn</div>}
+      <span className="sr-only">{born ? "A fully folded brain, rendered in blue." : week <= 0 ? "An empty scan: nothing has formed yet." : `A scan of a developing brain at week ${week} of ${total}.`}</span>
     </div>
   );
 }

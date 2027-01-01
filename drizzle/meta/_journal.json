@@ -15,6 +15,13 @@
       "when": 1797715529898,
       "tag": "0001_narrative_arc",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798768497004,
+      "tag": "0002_vault",
+      "breakpoints": true
     }
   ]
 }

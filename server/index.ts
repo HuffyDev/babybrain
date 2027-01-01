@@ -24,6 +24,8 @@ import { startAutonomyLoop } from "./services/autonomy";
 import { startReplyLoop } from "./services/replyLoop";
 import { startThoughtLoop } from "./services/thoughtLoop";
 import { startSimDirector } from "./services/simDirector";
+import { startVault } from "./services/vault";
+import { getAdapters } from "./services/adapters";
 import { getSettings, setSetting } from "./services/settings";
 import { isSim } from "./env";
 
@@ -39,8 +41,8 @@ async function main() {
     await rebuildSimWorld();
     if (!getSettings().tokenMint) {
       await setSetting("tokenMint", simWorld().mint);
-      await setSetting("tokenName", "Baby Brain");
-      await setSetting("tokenSymbol", "BRAIN");
+      await setSetting("tokenName", "Brainchild");
+      await setSetting("tokenSymbol", "BRAINCHILD");
     }
   }
   await initSocialState();
@@ -98,6 +100,9 @@ async function main() {
   startReplyLoop();
   startThoughtLoop();
   startSimDirector();
+  startVault();
+  if (env.GROWTH_MODE === "vault" && !(getAdapters().executor.claimFees && getAdapters().executor.lock))
+    console.warn("[vault] fee claiming and locking are not wired for this mode: no feedings will happen and the week will stay at 0.");
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
   console.log(`Baby Brain up on :${env.PORT}  MODE=${env.MODE}${env.MODE === "sim" ? `  SIM_PROFILE=${env.SIM_PROFILE}${env.SIM_PROFILE === "arc" ? "" : ` SIM_SPEED=${env.SIM_SPEED}`}${env.SIM_AUTOSTART ? " AUTOSTART" : ""}` : ""}  LLM=${llmProvider}`);

@@ -16,6 +16,12 @@ export interface Settings {
   personality: string | null;
   /** first major supporter identified at T+32 */
   supporterHandle: string | null;
+  /** vault mode: when week 40 was first reached */
+  bornAt: string | null;
+  /** development age at birth */
+  bornAgeS: number | null;
+  /** vault mode: the week Baby was last seen at (to notice slipping back) */
+  vaultWeek: number;
 }
 
 const defaults = (): Settings => ({
@@ -30,6 +36,9 @@ const defaults = (): Settings => ({
   simSeed: 1337,
   personality: null,
   supporterHandle: null,
+  bornAt: null,
+  bornAgeS: null,
+  vaultWeek: 0,
 });
 
 let cache: Settings = defaults();

@@ -26,6 +26,16 @@ const schema = z.object({
   SIM_GESTATION_S: z.coerce.number().min(0).default(20),
   /** sim autostart: restart the arc this many real minutes after it completes (0 = stay finished) */
   SIM_LOOP_HOLD_MIN: z.coerce.number().min(0).default(0),
+  /** what drives development: vault (share of supply locked → 40 weeks of gestation) or clock (time since launch) */
+  GROWTH_MODE: z.enum(["vault", "clock"]).default("vault"),
+  /** percent of supply in active locks per week of gestation (40 weeks → birth) */
+  WEEK_PCT: z.coerce.number().positive().default(0.25),
+  /** how long each feeding is locked for, in days */
+  LOCK_DAYS: z.coerce.number().positive().default(365),
+  /** share of claimed creator fees that may be spent on feedings (0–1) */
+  FEED_SHARE: z.coerce.number().min(0).max(1).default(0.75),
+  /** sim only: creator-fee rate on simulated volume. Exaggerated so a full term fits one accelerated run. */
+  SIM_FEE_RATE: z.coerce.number().min(0).max(0.2).default(0.08),
   /** anthropic | mock. Mock is only for keyless local testing and is refused in live mode. */
   LLM_PROVIDER: z.enum(["anthropic", "mock"]).default("anthropic"),
   LLM_MODEL_MAIN: z.string().default("claude-sonnet-5-5"),

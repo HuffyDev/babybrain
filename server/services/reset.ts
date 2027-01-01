@@ -25,6 +25,9 @@ const TABLES = [
   "chat_messages",
   "journal_entries",
   "goals",
+  "fee_claims",
+  "locks",
+  "weeks_reached",
 ];
 
 /** Sim only: wipe all run state (settings/kill switches are kept). */
@@ -39,6 +42,9 @@ export async function resetSim() {
   await setSetting("launchAt", null);
   await setSetting("personality", null);
   await setSetting("supporterHandle", null);
+  await setSetting("bornAt", null);
+  await setSetting("bornAgeS", null);
+  await setSetting("vaultWeek", 0);
   if (isSim) await rebuildSimWorld();
   for (const h of resetHooks) await h();
 }

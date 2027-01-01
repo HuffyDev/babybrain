@@ -8,6 +8,7 @@ import { ageS, fmtAge } from "./clock";
 import { emit } from "./events";
 import { knownWords, learnWord, recall, remember } from "./memory";
 import { stageAt } from "../config/timeline";
+import { ageSinceBirth, currentStage, isBorn, vaultMode } from "./growth";
 import { getSettings } from "./settings";
 import { mockOutput } from "./mockLLM";
 
@@ -18,8 +19,14 @@ export function prompt(name: string): string {
   return promptCache.get(name)!;
 }
 
-export type VoiceTier = "birth" | "early" | "cortex" | "analytical" | "toddler" | "child" | "aware";
+export type VoiceTier = "womb" | "birth" | "early" | "cortex" | "analytical" | "toddler" | "child" | "aware";
 export function voiceTier(age: number): VoiceTier {
+  if (vaultMode) {
+    // unborn until week 40; after that the first-hour voices apply, measured from birth
+    if (!isBorn()) return "womb";
+    const a = ageSinceBirth(age);
+    return a < 600 ? "birth" : a < 3600 ? "early" : "cortex";
+  }
   if (age < 120) return "birth";
   if (age < 600) return "early";
   if (age < 1800) return "cortex";
@@ -112,7 +119,7 @@ export async function runTask(input: RunInput): Promise<RunResult | null> {
     {
       task: input.task,
       instruction: input.instruction,
-      you: { age_seconds: Math.round(age), age_human: fmtAge(age), stage: stageAt(age), unlocked_capabilities: unlocked },
+      you: { age_seconds: Math.round(age), age_human: fmtAge(age), stage: currentStage(age), unlocked_capabilities: unlocked },
       output_permissions: permissions,
       known_words: hasWords ? words : undefined,
       memories: mems.length

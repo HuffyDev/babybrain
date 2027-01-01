@@ -84,4 +84,8 @@ export interface SwapResult {
 export interface ExecutorAdapter {
   readonly simulated: boolean;
   buyback(amountSol: number, slippageBps: number): Promise<SwapResult>;
+  /** Vault mode. Claim creator fees into the treasury; null when there is nothing to claim. Absent = not supported. */
+  claimFees?(): Promise<{ sol: number; sig: string; proofUrl: string } | null>;
+  /** Vault mode. Lock tokens in a fixed-term escrow that cannot be cancelled or opened early. Absent = not supported. */
+  lock?(tokens: number, days: number): Promise<{ escrow: string; sig: string; proofUrl: string }>;
 }

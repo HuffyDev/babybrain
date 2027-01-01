@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { chatMessages, events, goals, interactions, journalEntries, memories } from "../db/schema";
 import type { JournalEntry, Stage, TimelineStep } from "../../shared/types";
-import { stageAt } from "../config/timeline";
+import { currentStage } from "./growth";
 import { callJSON, JournalOutput, LLMRefusal } from "./llm";
 import { capabilityMap, hasCap } from "./capabilities";
 import { ageS, fmtAge } from "./clock";
@@ -32,6 +32,18 @@ export interface JournalInput {
   /** what just happened, in plain words (instruction only, never Baby's words) */
   moment: string;
   extra?: Record<string, unknown>;
+  /** vault mode: the week of gestation this entry is for, and what Baby can perceive that week */
+  week?: number;
+  senses?: string;
+  /** overrides the stored step id (e.g. "week:12") */
+  stepId?: string;
+}
+
+function wombLength(week: number): { max: number; guide: string } {
+  if (week < 12) return { max: 90, guide: "2 to 6 lowercase words in one or two fragments. No sentences. No names, no numbers." };
+  if (week < 20) return { max: 140, guide: "One or two lowercase fragments about what you felt. No names, no numbers." };
+  if (week < 32) return { max: 260, guide: "Two or three short lowercase sentences about what you felt, heard or saw this week. You may repeat a few words a voice said." };
+  return { max: 420, guide: "Three to five short lowercase sentences. Name a voice you know if there is one. If something now is like something before, say so." };
 }
 
 async function counts() {
@@ -82,8 +94,10 @@ async function material(age: number) {
 export async function writeJournal(input: JournalInput): Promise<JournalEntry | null> {
   const age = ageS();
   if (age === null) return null;
-  const stage = stageAt(age);
-  const len = LENGTH[stage];
+  const stage = currentStage(age);
+  const week = input.week ?? null;
+  // unborn: entries grow with the weeks, from a few fragments to a short paragraph
+  const len = stage === "GESTATING" && week !== null ? wombLength(week) : LENGTH[stage];
   const max = hasCap("LONG_FORM_JOURNAL") ? Math.max(len.max, MAX_LONG_FORM) : len.max;
   const can = narrativeBehaviours();
   const data = await material(age);
@@ -92,7 +106,7 @@ export async function writeJournal(input: JournalInput): Promise<JournalEntry | 
     {
       moment: input.moment,
       step: input.step ? { label: input.step.label, description: input.step.description, skill: input.step.skill ?? null } : null,
-      you: { age_human: fmtAge(age), stage, can, unlocked_capabilities: Object.entries(capabilityMap()).filter(([, v]) => v).map(([k]) => k) },
+      you: { age_human: fmtAge(age), stage, ...(week !== null ? { week, of_weeks: 40, senses: input.senses ?? null } : {}), can, unlocked_capabilities: Object.entries(capabilityMap()).filter(([, v]) => v).map(([k]) => k) },
       length: `${len.guide} Hard limit: ${max} characters.`,
       ...data,
       ...(input.extra ? { extra: input.extra } : {}),
@@ -135,7 +149,7 @@ export async function writeJournal(input: JournalInput): Promise<JournalEntry | 
 
   const [row] = await db
     .insert(journalEntries)
-    .values({ ageS: age, stage, stepId: input.step?.id ?? null, kind: input.kind ?? "milestone", title, body, questions, uncertainty, memoryIds: recalls, priorIds: prior, people, model })
+    .values({ ageS: age, stage, stepId: input.stepId ?? input.step?.id ?? null, kind: input.kind ?? "milestone", title, body, questions, uncertainty, memoryIds: recalls, priorIds: prior, people, model })
     .returning();
 
   // questions it asks become memories (so they can be answered, counted, and recalled later)

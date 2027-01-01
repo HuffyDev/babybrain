@@ -22,7 +22,7 @@ This repo is a complete, sim-tested build. It runs end-to-end with **no API keys
    | `ADMIN_TOKEN` | any long random string, e.g. the output of `openssl rand -hex 32` |
 
 4. Press **Run**. This runs `npm run build && npm start`, which builds the frontend and starts the single server process on port 5000 (mapped to port 80). There is no database setup step: the app creates and migrates its tables on boot.
-5. Open the webview. With `SIM_AUTOSTART=true` a run starts by itself: about 20 seconds of gestation, then birth. The first hour of Baby's life plays in 6 minutes, then each later milestone (2 hours … Day 6) comes about a minute apart, so the full arc takes about 17 minutes. The page is labelled **Simulation**, and every age shown is Baby's simulated age.
+5. Open the webview. With `SIM_AUTOSTART=true` a run starts by itself: the token launches after about 20 seconds, fees start arriving, and feedings lock supply week by week until birth at week 40 (roughly 10–15 minutes with the defaults). `/admin` → **Simulation** can restart a run or open the oldest lock to show a lost week. In vault mode (the default) weeks follow locked supply, not the clock; see README, “How it grows”. The page is labelled **Simulation**.
 6. To start over at any time: `/admin` → paste `ADMIN_TOKEN` → **START ACCELERATED RUN (FULL ARC)**. Progress is stored in Postgres, so closing the tab or restarting the Repl doesn't lose or replay anything; the run keeps going server-side.
 
 Tuning (optional Secrets): `SIM_ARC_FIRST_HOUR_MIN` (default 6), `SIM_ARC_GAP_S` (seconds between later milestones, default 60), `SIM_GESTATION_S` (default 20), `SIM_LOOP_HOLD_MIN` (if > 0, a finished run holds for that many minutes and then starts again, for unattended demos).
@@ -38,6 +38,9 @@ Every variable is listed in [`.env.example`](./.env.example) with a placeholder.
 | Variable | Sim | Live | Where to get it |
 |---|---|---|---|
 | `MODE` | `sim` | `live` | `sim` uses mock X / market / chain / executor with a seeded simulated token. `live` uses the real APIs. |
+| `GROWTH_MODE` | optional | optional | `vault` (default: weeks come from supply locked) or `clock` (earlier time-based arc). |
+| `WEEK_PCT` / `LOCK_DAYS` / `FEED_SHARE` | optional | optional | % of supply per week (0.25), lock length in days (365), share of claimed fees spent on feedings (0.75). |
+| `SIM_FEE_RATE` | optional | ignored | Simulated creator fee as a share of volume (0.08; exaggerated so a full term fits one run). |
 | `SIM_PROFILE` | optional | ignored | `linear` (default, uses `SIM_SPEED`) or `arc` (full six-day arc in one sitting). |
 | `SIM_SPEED` | optional | ignored | Linear profile speed (default 10 = first hour in 6 real min; 1 = real pace). |
 | `SIM_AUTOSTART` | optional | ignored | `true` starts a run on boot when none is scheduled. |

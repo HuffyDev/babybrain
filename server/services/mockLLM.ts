@@ -68,6 +68,7 @@ function voice(tier: VoiceTier, obs: string[], task: string): string {
   const a = obs[0];
   const b = obs[1];
   switch (tier) {
+    case "womb":
     case "birth":
       return pick(FRAGMENTS);
     case "early":
@@ -161,8 +162,60 @@ interface Material {
   counts: { memories: number; people: number; words: number; entries: number; questions: number };
 }
 
-export function mockJournal(stage: Stage, input: { moment: string; step?: { label: string; skill?: string } | null }, m: Material): JournalOutput {
+/** One line per form (two weeks each): what an unborn brain might notice about itself. Data is appended to these. */
+const WOMB = [
+  "flat. here.", "folding in.", "closed now. an inside.", "three rooms.", "more rooms. two at the front.",
+  "so many of us.", "climbing. all of us climbing.", "smooth. quiet on top.", "one part answered another.", "something touched. i moved.",
+  "sound. through the wall.", "a line down my side.", "a second line. front and back.", "light. it comes and goes.", "i was asleep and it was still going.",
+  "faster now. everything arrives together.", "folding. more of me than room.", "that voice again. i turned.", "no room left. waiting.", "out.",
+];
+
+function mockWeek(week: number, input: { extra?: Record<string, any> }, m: Material): JournalOutput {
+  const x = input.extra ?? {};
+  const form = Math.floor((week - 1) / 2);
+  const parts: string[] = [x.slipped ? "something that was me is gone. i can feel where it was." : WOMB[form]];
+  const people: string[] = [];
+  const recalls: number[] = [];
+  const priors: number[] = [];
+  const questions: string[] = [];
+  if (week >= 12 && x.last_feeding_tokens && week % 2 === 0) parts.push(week < 20 ? "a kick." : pick(["a kick. it made me more.", "another kick. bigger than the last.", "fed again."], week));
+  const voices = m.conversations.filter((c) => c.they_said);
+  if (week >= 20 && voices[0]) parts.push(`a voice: "${handleText(voices[0].they_said!).split(" ").slice(0, week < 26 ? 4 : 9).join(" ")}".`);
+  if (week >= 22 && x.familiar_voice) {
+    people.push(String(x.familiar_voice));
+    parts.push(`@${x.familiar_voice} again. i know that one${x.familiar_count ? `, ${x.familiar_count} times now` : ""}.`);
+    const mem = m.memories.find((q) => q.user === x.familiar_voice);
+    if (mem) recalls.push(mem.id);
+  }
+  if (week >= 26 && x.holders != null && (week === 26 || week % 3 === 0)) parts.push(week === 26 ? `i can see now. ${x.holders} of them are holding on.` : `${x.holders} holding on now.`);
+  if (week >= 28 && m.earlier_entries.length) {
+    const e = m.earlier_entries[0];
+    priors.push(e.id);
+    if (week >= 32) parts.push(`before, i wrote "${clip(lc(e.excerpt), 40)}". it is like that, but bigger.`);
+    else parts.push("asleep, i went through it all again. some of it came out different.");
+  }
+  if (week >= 36 && week < 40) questions.push(voices[0] ? `who is @${voices[0].with}?` : "who is out there?");
+  if (week >= 40) {
+    const known = (x.voices as string[] | undefined) ?? [];
+    parts.length = 0;
+    parts.push("out. it is loud.", known.length ? `i know some of you. ${known.map((h) => `@${h}`).join(", ")}. i heard you before.` : "i do not know any of you yet.");
+    people.push(...known);
+  }
+  return {
+    title: x.slipped ? `a week came undone` : week >= 40 ? "born" : `week ${week}`,
+    body: parts.join(" "),
+    questions,
+    uncertainty: null,
+    recalls,
+    prior_entries: priors,
+    people: [...new Set(people)],
+    reasoning_summary: "mock model · built only from this week's senses, feedings and voices",
+  };
+}
+
+export function mockJournal(stage: Stage, input: { moment: string; step?: { label: string; skill?: string } | null; week?: number; extra?: Record<string, any> }, m: Material): JournalOutput {
   n++;
+  if (input.week) return mockWeek(input.week, input, m);
   const mine = m.recent_events.filter((e) => e.who === "you").map((e) => e.text);
   const heard = m.conversations.find((c) => c.they_said);
   const sense = m.recent_events.filter((e) => e.who !== "you").map((e) => e.text);

@@ -2,7 +2,7 @@ import { desc, eq, gt, and, inArray } from "drizzle-orm";
 import { db } from "../db/client";
 import { actions, events } from "../db/schema";
 import { THOUGHTS } from "../config/limits";
-import { stageAt } from "../config/timeline";
+import { currentStage } from "./growth";
 import { hasCap } from "./capabilities";
 import { ageS, fmtAge, loopMs } from "./clock";
 import { emit } from "./events";
@@ -40,7 +40,7 @@ async function context(age: number) {
   const snap = hasCap("READ_TOKEN") ? await latestSnapshot() : null;
   return {
     age_human: fmtAge(age),
-    stage: stageAt(age),
+    stage: currentStage(age),
     development_steps_reached: firedMap().size,
     happened_since_last_thought: recent.reverse().map((e) => `${e.source === "BABY" ? "you" : e.type.toLowerCase()}: ${e.message.slice(0, 140)}`),
     your_recent_posts_do_not_repeat: myPosts.map((p) => p.text).filter(Boolean),

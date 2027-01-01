@@ -11,9 +11,11 @@ interface Store {
   connected: boolean;
   /** last capability unlock seen live (drives growth bursts) */
   lastUnlock: { at: number; caps: string[] } | null;
+  /** Date.now() of the last feeding seen live (the brain kicks) */
+  lastFed: number | null;
 }
 
-let store: Store = { state: null, receivedAt: 0, events: [], connected: false, lastUnlock: null };
+let store: Store = { state: null, receivedAt: 0, events: [], connected: false, lastUnlock: null, lastFed: null };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Store>) => {
   store = { ...store, ...patch };
@@ -36,7 +38,7 @@ export function connect() {
     if (store.events.some((x) => x.id === e.id)) return;
     const events = [...store.events, e].slice(-500);
     const unlocks = (e.data?.unlocks as string[] | undefined) ?? [];
-    set({ events, ...(unlocks.length ? { lastUnlock: { at: Date.now(), caps: unlocks } } : {}) });
+    set({ events, ...(unlocks.length ? { lastUnlock: { at: Date.now(), caps: unlocks } } : {}), ...(e.data?.kind === "fed" ? { lastFed: Date.now() } : {}) });
   });
 }
 

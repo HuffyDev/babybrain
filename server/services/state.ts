@@ -1,4 +1,6 @@
 import { desc, sql } from "drizzle-orm";
+import { publicVault } from "./vault";
+import { currentStage } from "./growth";
 import { db } from "../db/client";
 import * as t from "../db/schema";
 import { env } from "../env";
@@ -99,6 +101,8 @@ export async function computeState(): Promise<PublicState> {
     { key: "nervous", label: "NERVOUS SYSTEM", capabilities: [], active: fired.has("first_reply") && s.autonomyEnabled, partial: false, unlockAt: 12 * 60 },
   ];
 
+  const vault = await publicVault();
+
   return {
     mode: env.MODE,
     simSpeed: speed,
@@ -111,8 +115,9 @@ export async function computeState(): Promise<PublicState> {
     serverNow: new Date().toISOString(),
     launchAt: s.launchAt,
     ageS: age,
-    stage: stageAt(age),
-    brainLevel: brainLevelAt(age),
+    stage: currentStage(age),
+    vault,
+    brainLevel: vault.enabled ? vault.week / vault.totalWeeks : brainLevelAt(age),
     timeline: TIMELINE.map((st) => ({ ...st, fired: fired.has(st.id), skipped: fired.get(st.id) === true })),
     capabilities: capabilityMap(),
     bars,

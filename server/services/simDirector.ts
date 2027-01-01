@@ -6,6 +6,7 @@ import { evaluateGoals } from "./goals";
 import { queue } from "./queue";
 import { resetSim } from "./reset";
 import { getSettings, setSetting } from "./settings";
+import { vaultMode } from "./growth";
 
 /**
  * Simulation director (MODE=sim only):
@@ -21,7 +22,7 @@ export async function startSimRun(label: string) {
   await resetSim();
   const at = new Date(Date.now() + env.SIM_GESTATION_S * 1000).toISOString();
   await setSetting("launchAt", at);
-  await emit({ type: "SYSTEM", source: "SYSTEM", message: `${label}: accelerated simulation started${isArc ? " (six-day arc)" : ` (×${env.SIM_SPEED})`} · birth in ${env.SIM_GESTATION_S}s`, data: { launchAt: at } });
+  await emit({ type: "SYSTEM", source: "SYSTEM", message: `${label}: accelerated simulation started${isArc ? " (arc clock)" : ` (×${env.SIM_SPEED})`} · ${vaultMode ? "token launch" : "birth"} in ${env.SIM_GESTATION_S}s`, data: { launchAt: at } });
   markDirty();
   return at;
 }
@@ -32,7 +33,8 @@ async function tick() {
   try {
     if (isSim && env.SIM_AUTOSTART && !getSettings().launchAt) await startSimRun("autostart");
     if (isSim && env.SIM_AUTOSTART && env.SIM_LOOP_HOLD_MIN > 0) {
-      const end = realTimeOfAge(FULL_ARC_T);
+      const bornAt = getSettings().bornAt;
+      const end = vaultMode ? (bornAt ? new Date(bornAt).getTime() : null) : realTimeOfAge(FULL_ARC_T);
       if (end !== null && Date.now() > end + env.SIM_LOOP_HOLD_MIN * 60_000 && !queue.busy) await startSimRun("loop");
     }
     const age = ageAt();
